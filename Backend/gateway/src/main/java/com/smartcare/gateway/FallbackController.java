@@ -15,4 +15,12 @@ public class FallbackController {
                 "message", "Appointment service is temporarily unavailable",
                 "degraded", true));
     }
+
+    //Fallback endpoint for patient-service
+    @RequestMapping("/fallback/patients")
+    public ResponseEntity<Map<String, Object>> patientsFallback() {
+        return ResponseEntity.ok(Map.of(
+                "message", "Patient service is temporarily unavailable",
+                "degraded", true));
+    }
 }
