@@ -15,4 +15,11 @@ public class FallbackController {
                 "message", "Appointment service is temporarily unavailable",
                 "degraded", true));
     }
+
+    @RequestMapping("/fallback/smart")
+    public ResponseEntity<Map<String, Object>> smartFallback() {
+        return ResponseEntity.ok(Map.of(
+                "message", "Smart service is temporarily unavailable",
+                "degraded", true));
+    }
 }
