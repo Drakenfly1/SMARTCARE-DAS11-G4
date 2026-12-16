@@ -5,6 +5,7 @@ import com.smartcare.appointmentservicemangodb.repository.AppointmentRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import com.smartcare.appointmentservicemangodb.client.PatientClient;
 import feign.FeignException;
@@ -38,6 +39,7 @@ public class AppointmentController {
                 .orElse(ResponseEntity.notFound().build());
     }
 
+    @PreAuthorize("hasRole('admin')")
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> delete(@PathVariable String id) {
         if (!repository.existsById(id)) {
@@ -46,11 +48,12 @@ public class AppointmentController {
         repository.deleteById(id);
         return ResponseEntity.noContent().build();
     }
+    @PreAuthorize("hasAnyRole('admin','user')")
     @GetMapping
     public List<Appointment> getAll() {
         return repository.findAll();
     }
-
+    @PreAuthorize("hasAnyRole('admin','user')")
     @GetMapping("/{id}")
     public ResponseEntity<Appointment> getById(@PathVariable String id) {
         return repository.findById(id)
@@ -92,6 +95,7 @@ public class AppointmentController {
         return saved;
     }
 
+    @PreAuthorize("hasAnyRole('admin','user')")
     // Will be used later to see WHICH instance answered (load balancing proof)
     @GetMapping("/instance")
     public Map<String, String> instance() {
