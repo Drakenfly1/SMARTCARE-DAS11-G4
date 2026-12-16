@@ -14,6 +14,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
+import com.smartcare.appointmentservicemangodb.producer.AppointmentProducer;
 
 @RestController
 @RequestMapping("/api/appointments")
@@ -22,6 +23,7 @@ public class AppointmentController {
 
     private final AppointmentRepository repository;
     private final PatientClient patientClient;
+    private final AppointmentProducer appointmentProducer;
 
     @Value("${server.port}")
     private String port;
@@ -80,7 +82,14 @@ public class AppointmentController {
         if (appointment.getStatus() == null) {
             appointment.setStatus("SCHEDULED");
         }
-        return repository.save(appointment);
+        Appointment saved = repository.save(appointment);
+
+        appointmentProducer.sendNotification(
+                "New appointment: patient " + saved.getPatientId()
+                        + " with doctor " + saved.getDoctorId()
+                        + " on " + saved.getDateTime());
+
+        return saved;
     }
 
     // Will be used later to see WHICH instance answered (load balancing proof)
