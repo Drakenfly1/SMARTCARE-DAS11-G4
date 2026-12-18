@@ -2,6 +2,7 @@ package com.smartcare.appointmentservicemangodb.exception;
 
 import feign.FeignException;
 import feign.codec.DecodeException;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -23,5 +24,9 @@ public class RemoteErrorHandler {
     @ExceptionHandler(FeignException.class)
     public ResponseEntity<String> unavailable() {
         return ResponseEntity.status(503).body("patient-service unavailable");
+    }
+    @ExceptionHandler(DuplicateKeyException.class)
+    public ResponseEntity<String> duplicateValue() {
+        return ResponseEntity.status(409).body("This value is already used (time slot or email)");
     }
 }

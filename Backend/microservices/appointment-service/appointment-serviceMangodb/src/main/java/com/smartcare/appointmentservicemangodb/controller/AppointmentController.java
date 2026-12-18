@@ -1,59 +1,99 @@
 package com.smartcare.appointmentservicemangodb.controller;
-
+import org.springframework.security.core.Authentication;
+import com.smartcare.appointmentservicemangodb.client.PatientClient;
 import com.smartcare.appointmentservicemangodb.model.Appointment;
+import com.smartcare.appointmentservicemangodb.producer.AppointmentProducer;
 import com.smartcare.appointmentservicemangodb.repository.AppointmentRepository;
+import com.smartcare.appointmentservicemangodb.repository.DoctorRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
-import com.smartcare.appointmentservicemangodb.client.PatientClient;
-import feign.FeignException;
-import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
+
+import org.springframework.format.annotation.DateTimeFormat;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.util.ArrayList;
+
+import com.smartcare.appointmentservicemangodb.model.Doctor;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.data.mongodb.core.query.Criteria;
+import org.springframework.data.mongodb.core.query.Query;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
-import com.smartcare.appointmentservicemangodb.producer.AppointmentProducer;
 
 @RestController
 @RequestMapping("/api/appointments")
 @RequiredArgsConstructor
 public class AppointmentController {
 
+    private static final List<String> ACTIVE = List.of("SCHEDULED", "CONFIRMED");
     private final AppointmentRepository repository;
+    private final DoctorRepository doctorRepository;
     private final PatientClient patientClient;
     private final AppointmentProducer appointmentProducer;
-
+    private final MongoTemplate mongoTemplate;
     @Value("${server.port}")
     private String port;
-    @PutMapping("/{id}")
-    public ResponseEntity<Appointment> update(@PathVariable String id,
-                                              @RequestBody Appointment appointment) {
-        return repository.findById(id)
-                .map(existing -> {
-                    appointment.setId(id);
-                    return ResponseEntity.ok(repository.save(appointment));
-                })
-                .orElse(ResponseEntity.notFound().build());
+
+    @PreAuthorize("hasAnyRole('admin','user','doctor')")
+    @GetMapping
+    public List<Appointment> getAll(@RequestParam(required = false) String patientId,
+                                    @RequestParam(required = false) String doctorId,
+                                    @RequestParam(required = false) String status) {
+        Query query = new Query();
+        if (patientId != null) query.addCriteria(Criteria.where("patientId").is(patientId));
+        if (doctorId != null) query.addCriteria(Criteria.where("doctorId").is(doctorId));
+        if (status != null) query.addCriteria(Criteria.where("status").is(status.toUpperCase()));
+        query.with(Sort.by("dateTime"));
+        return mongoTemplate.find(query, Appointment.class);
+    }
+    @PreAuthorize("hasRole('doctor')")
+    @GetMapping("/my")
+    public List<Appointment> my(@AuthenticationPrincipal Jwt jwt) {
+        Doctor doctor = doctorRepository.findByEmail(jwt.getClaimAsString("email"))
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "No doctor profile for this account"));
+        return repository.findByDoctorIdOrderByDateTime(doctor.getId());
+    }
+    @PreAuthorize("hasAnyRole('admin','user','doctor')")
+    @GetMapping("/availability")
+    public Map<String, Object> availability(
+            @RequestParam String doctorId,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
+
+        if (!doctorRepository.existsById(doctorId)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Doctor not found");
+        }
+
+        List<LocalTime> taken = repository
+                .findByDoctorIdAndDateTimeBetween(doctorId, date.atStartOfDay(), date.plusDays(1).atStartOfDay())
+                .stream()
+                .filter(a -> ACTIVE.contains(a.getStatus()))
+                .map(a -> a.getDateTime().toLocalTime())
+                .toList();
+
+        List<String> free = new ArrayList<>();
+        List<String> busy = new ArrayList<>();
+        for (LocalTime t = LocalTime.of(9, 0); t.isBefore(LocalTime.of(17, 0)); t = t.plusMinutes(30)) {
+            if (taken.contains(t)) {
+                busy.add(t.toString());
+            } else if (!date.atTime(t).isBefore(LocalDateTime.now())) {
+                free.add(t.toString());
+            }
+        }
+        return Map.of("doctorId", doctorId, "date", date.toString(), "free", free, "busy", busy);
     }
 
-    @PreAuthorize("hasRole('admin')")
-    @DeleteMapping("/{id}")
-    public ResponseEntity<Void> delete(@PathVariable String id) {
-        if (!repository.existsById(id)) {
-            return ResponseEntity.notFound().build();
-        }
-        repository.deleteById(id);
-        return ResponseEntity.noContent().build();
-    }
-    @PreAuthorize("hasAnyRole('admin','user')")
-    @GetMapping
-    public List<Appointment> getAll() {
-        return repository.findAll();
-    }
-    @PreAuthorize("hasAnyRole('admin','user')")
+    @PreAuthorize("hasAnyRole('admin','user','doctor')")
     @GetMapping("/{id}")
     public ResponseEntity<Appointment> getById(@PathVariable String id) {
         return repository.findById(id)
@@ -61,15 +101,21 @@ public class AppointmentController {
                 .orElse(ResponseEntity.notFound().build());
     }
 
+    @PreAuthorize("hasAnyRole('admin','user')")
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public Appointment create(@RequestBody Appointment appointment) {
-        // 1. local rules first (cheap, no network call)
+        // 1. local rules first (no network call)
         if (appointment.getDateTime() == null
                 || appointment.getDateTime().isBefore(LocalDateTime.now())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "dateTime must be in the future");
         }
-        if (repository.existsByDoctorIdAndDateTime(appointment.getDoctorId(), appointment.getDateTime())) {
+        if (appointment.getDoctorId() == null
+                || !doctorRepository.existsById(appointment.getDoctorId())) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Doctor not found");
+        }
+        if (repository.existsByDoctorIdAndDateTimeAndStatusIn(
+                appointment.getDoctorId(), appointment.getDateTime(), ACTIVE)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Doctor already has an appointment at this time");
         }
 
@@ -82,9 +128,8 @@ public class AppointmentController {
         }
         patientClient.getPatientById(patientId);
 
-        if (appointment.getStatus() == null) {
-            appointment.setStatus("SCHEDULED");
-        }
+        appointment.setId(null);
+        appointment.setStatus("SCHEDULED");
         Appointment saved = repository.save(appointment);
 
         appointmentProducer.sendNotification(
@@ -95,8 +140,93 @@ public class AppointmentController {
         return saved;
     }
 
-    @PreAuthorize("hasAnyRole('admin','user')")
-    // Will be used later to see WHICH instance answered (load balancing proof)
+    @PreAuthorize("hasAnyRole('admin','doctor')")
+    @PutMapping("/{id}")
+    public Appointment update(@PathVariable String id, @RequestBody Appointment changes,
+                              Authentication auth, @AuthenticationPrincipal Jwt jwt) {
+        checkDoctorOwnsIt(id, auth, jwt);
+        Appointment existing = repository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Appointment not found"));
+
+        if (existing.getStatus().equals("DONE") || existing.getStatus().equals("CANCELLED")) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "A " + existing.getStatus() + " appointment cannot be modified");
+        }
+        if (changes.getDateTime() != null) {
+            if (changes.getDateTime().isBefore(LocalDateTime.now())) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "dateTime must be in the future");
+            }
+            if (!changes.getDateTime().equals(existing.getDateTime())
+                    && repository.existsByDoctorIdAndDateTimeAndStatusIn(existing.getDoctorId(), changes.getDateTime(), ACTIVE)) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "Doctor already has an appointment at this time");
+            }
+            existing.setDateTime(changes.getDateTime());
+        }
+        if (changes.getReason() != null) {
+            existing.setReason(changes.getReason());
+        }
+        return repository.save(existing);
+    }
+
+    @PreAuthorize("hasRole('admin')")
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> delete(@PathVariable String id) {
+        if (!repository.existsById(id)) {
+            return ResponseEntity.notFound().build();
+        }
+        repository.deleteById(id);
+        return ResponseEntity.noContent().build();
+    }
+
+    @PreAuthorize("hasAnyRole('admin','user','doctor')")
+    @PatchMapping("/{id}/cancel")
+    public Appointment cancel(@PathVariable String id) {
+        return changeStatus(id, List.of("SCHEDULED", "CONFIRMED"), "CANCELLED");
+    }
+
+    @PreAuthorize("hasAnyRole('admin','doctor')")
+    @PatchMapping("/{id}/confirm")
+    public Appointment confirm(@PathVariable String id, Authentication auth,
+                               @AuthenticationPrincipal Jwt jwt) {
+        checkDoctorOwnsIt(id, auth, jwt);
+        return changeStatus(id, List.of("SCHEDULED"), "CONFIRMED");
+    }
+
+    @PreAuthorize("hasAnyRole('admin','doctor')")
+    @PatchMapping("/{id}/complete")
+    public Appointment complete(@PathVariable String id, Authentication auth,
+                                @AuthenticationPrincipal Jwt jwt) {
+        checkDoctorOwnsIt(id, auth, jwt);
+        return changeStatus(id, List.of("CONFIRMED"), "DONE");
+    }
+
+    private Appointment changeStatus(String id, List<String> allowedFrom, String newStatus) {
+        Appointment appointment = repository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Appointment not found"));
+        if (!allowedFrom.contains(appointment.getStatus())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Cannot change status from " + appointment.getStatus() + " to " + newStatus);
+        }
+        appointment.setStatus(newStatus);
+        return repository.save(appointment);
+    }
+    private void checkDoctorOwnsIt(String appointmentId, Authentication auth, Jwt jwt) {
+        boolean isAdmin = auth.getAuthorities().stream()
+                .anyMatch(a -> a.getAuthority().equals("ROLE_admin"));
+        if (isAdmin) {
+            return;
+        }
+        Appointment appointment = repository.findById(appointmentId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Appointment not found"));
+        Doctor doctor = doctorRepository.findByEmail(jwt.getClaimAsString("email"))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "No doctor profile for this account"));
+        if (!doctor.getId().equals(appointment.getDoctorId())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "This appointment belongs to another doctor");
+        }
+    }
+
+    @PreAuthorize("hasAnyRole('admin','user','doctor')")
     @GetMapping("/instance")
     public Map<String, String> instance() {
         return Map.of("service", "appointment-service", "port", port);
