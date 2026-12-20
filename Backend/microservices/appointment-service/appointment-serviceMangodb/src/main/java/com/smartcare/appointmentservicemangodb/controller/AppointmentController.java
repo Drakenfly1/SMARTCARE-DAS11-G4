@@ -133,7 +133,7 @@ public class AppointmentController {
         Appointment saved = repository.save(appointment);
 
         appointmentProducer.sendNotification(
-                "New appointment: patient " + saved.getPatientId()
+                "patient " + saved.getPatientId()
                         + " with doctor " + saved.getDoctorId()
                         + " on " + saved.getDateTime());
 
