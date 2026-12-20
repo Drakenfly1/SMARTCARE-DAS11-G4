@@ -1,0 +1,122 @@
+services:
+  mongo:
+    image: mongo:7
+    container_name: mongo
+    ports:
+      - "27018:27017"
+    volumes:
+      - mongo_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      retries: 5
+
+  mysql:
+    image: mysql:8.0
+    container_name: mysql
+    restart: unless-stopped
+    ports:
+      - "3307:3306"
+    environment:
+      - MYSQL_ROOT_PASSWORD=root
+      - MYSQL_DATABASE=patient_db
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-proot"]
+      interval: 10s
+      retries: 10
+
+  rabbitmq:
+    image: rabbitmq:3-management
+    container_name: rabbitmq
+    ports:
+      - "15673:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      retries: 6
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.3
+    container_name: keycloak
+    command: start-dev --http-port=8089 --import-realm
+    environment:
+      - KC_BOOTSTRAP_ADMIN_USERNAME=admin
+      - KC_BOOTSTRAP_ADMIN_PASSWORD=admin
+      - KC_HOSTNAME_STRICT=false
+    ports:
+      - "8089:8089"
+    volumes:
+      - ./keycloak/import:/opt/keycloak/data/import
+
+  eureka-server:
+    build: ./eureka-server
+    image: lynamoujahed/smartcare-eureka:1.0
+    container_name: eureka-server
+    ports:
+      - "8761:8761"
+
+  appointment-service:
+    build: ./microservices/appointment-service/appointment-serviceMangodb
+    image: lynamoujahed/appointment-service:1.0
+    container_name: appointment-service
+    ports:
+      - "8085:8085"
+    depends_on:
+      mongo:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      eureka-server:
+        condition: service_started
+      keycloak:
+        condition: service_started
+    environment:
+      - SPRING_DATA_MONGODB_URI=mongodb://mongo:27017/appointment_db
+      - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://eureka-server:8761/eureka
+      - SPRING_RABBITMQ_HOST=rabbitmq
+      - SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI=http://keycloak:8089/realms/SmartCare_Realm/protocol/openid-connect/certs
+
+  patient-service:
+    build: ./microservices/patient-service
+    image: lynamoujahed/smartcare-patient:1.0
+    container_name: patient-service
+    ports:
+      - "8081:8081"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      eureka-server:
+        condition: service_started
+    environment:
+      - PATIENT_DB_URL=jdbc:mysql://mysql:3306/patient_db?createDatabaseIfNotExist=true&serverTimezone=UTC
+      - PATIENT_DB_USERNAME=root
+      - PATIENT_DB_PASSWORD=root
+      - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://eureka-server:8761/eureka
+      - SPRING_RABBITMQ_HOST=rabbitmq
+
+  gateway:
+    build: ./gateway
+    image: lynamoujahed/smartcare-gateway:1.0
+    container_name: gateway
+    ports:
+      - "8080:8080"
+    depends_on:
+      eureka-server:
+        condition: service_started
+      keycloak:
+        condition: service_started
+      appointment-service:
+        condition: service_started
+      patient-service:
+        condition: service_started
+    environment:
+      - EUREKA_URL=http://eureka-server:8761/eureka/
+      - SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI=http://keycloak:8089/realms/SmartCare_Realm/protocol/openid-connect/certs
+
+volumes:
+  mongo_data:
+  mysql_data:
