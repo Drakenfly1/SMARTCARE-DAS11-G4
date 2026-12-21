@@ -467,7 +467,246 @@ Le port 8761 est ouvert avec **Traffic / Ports**. La page Eureka du cloud liste 
 - Aucun jeton, secret de client ou mot de passe Docker Hub ne figure dans le dépôt.
 
 ---
+# 13. Configuration centralisée avec Spring Cloud Config
 
+## Objectif
+
+Sortir la configuration d'`appointment-service` de son jar et la centraliser dans un dépôt Git versionné, servi par un **Config Server**. Une modification de configuration ne demande plus de reconstruire ni de redémarrer le service.
+
+- Dépôt de configuration : https://github.com/LynaMoujahed/smartcare-config
+- Image Docker : `lynamoujahed/smartcare-config:1.0`
+
+## Architecture
+
+| Élément | Rôle | Port |
+|---|---|---|
+| config-server | Sert la configuration (`@EnableConfigServer`) | 8888 |
+| smartcare-config (GitHub) | Dépôt qui contient les fichiers `.properties` | — |
+| appointment-service | Client : lit sa configuration au démarrage | 8085 |
+
+```mermaid
+flowchart LR
+    GH[("GitHub : smartcare-config")] -- "lit" --> CS["config-server :8888"]
+    AP["appointment-service :8085"] -- "GET /appointment-service/{profil}" --> CS
+```
+
+patient-service et la gateway gardent leurs variables d'environnement : ce sont les projets de nos coéquipiers.
+
+## Le projet config-server
+
+Un projet Spring Boot de plus, dans `Backend/config-server` :
+
+- dépendances : `spring-cloud-config-server` et `spring-boot-starter-actuator`
+- classe principale annotée `@SpringBootApplication` et `@EnableConfigServer`
+- port 8888
+
+Il a d'abord été testé avec le backend **native** (fichiers dans le classpath du jar), puis basculé sur le backend **Git**.
+
+![Config Server démarré : /actuator/health](screenshots/Screenshot%20(2149).png)
+
+Le serveur répond en HTTP : `/{application}/{profil}` renvoie les sources de configuration, la plus prioritaire en premier. En backend native, appointment-service reçoit deux sources :
+
+![Backend native : /appointment-service/default](screenshots/Screenshot%20(2150).png)
+
+## Le dépôt smartcare-config
+
+Les fichiers sont à la racine du dépôt. Le nom du fichier doit correspondre exactement à `spring.application.name` du client, et le fichier le plus précis l'emporte.
+
+| Fichier | Lu par |
+|---|---|
+| `application.properties` | tous les clients (Eureka, RabbitMQ, Actuator) |
+| `application-docker.properties` | tous les clients en profil `docker` |
+| `appointment-service.properties` | appointment-service |
+| `appointment-service-docker.properties` | appointment-service en profil `docker` |
+
+Le serveur est configuré pour lire ce dépôt :
+
+```properties
+spring.application.name=config-server
+server.port=8888
+spring.cloud.config.server.git.uri=https://github.com/LynaMoujahed/smartcare-config
+spring.cloud.config.server.git.default-label=main
+spring.cloud.config.server.git.clone-on-start=true
+management.endpoints.web.exposure.include=health,info
+```
+
+Avec le backend Git, la réponse contient la branche `main` et le code du dernier commit (`version`). Les sources sont des fichiers du dépôt GitHub :
+
+![Backend Git : /appointment-service/default](screenshots/Screenshot%20(2164).png)
+
+## Connecter appointment-service
+
+La dépendance `spring-cloud-starter-config` est ajoutée au `pom.xml`. Le `application.properties` local est réduit à deux lignes :
+
+```properties
+spring.application.name=appointment-service
+spring.config.import=optional:configserver:http://localhost:8888
+```
+
+Au démarrage, le log du service montre qu'il récupère sa configuration auprès du serveur :
+
+![Fetching config from server](screenshots/Screenshot%20(2151).png)
+
+Le port 8085 vient bien de la configuration reçue du serveur :
+
+![Tomcat started on port 8085](screenshots/Screenshot%20(2152).png)
+
+Le service démarre normalement :
+
+![Started AppointmentServiceMangodbApplication](screenshots/Screenshot%20(2153).png)
+
+Le health indique `clientConfigServer` en `UP` avec les sources `configserver:...`, ainsi que MongoDB, RabbitMQ et Eureka :
+
+![Health d'appointment-service](screenshots/Screenshot%20(2154).png)
+
+Le service est enregistré dans Eureka :
+
+![Eureka : APPOINTMENT-SERVICE](screenshots/Screenshot%20(2155).png)
+
+Le point `/actuator/env` indique la source de chaque propriété. Les sources commencent par `configserver:`, ce qui prouve que les valeurs viennent du Config Server et non du fichier local :
+
+![Source de smartcare.notification.prefix](screenshots/Screenshot%20(2156).png)
+
+![Source de spring.data.mongodb.uri](screenshots/Screenshot%20(2157).png)
+
+## Rafraîchissement à chaud
+
+Le texte de la notification RabbitMQ n'est plus écrit dans le code. C'est la propriété `smartcare.notification.prefix`, lue dans `AppointmentProducer` avec `@Value` et `@RefreshScope` :
+
+```java
+@Service
+@RefreshScope
+public class AppointmentProducer {
+ 
+    @Value("${smartcare.notification.prefix:New appointment}")
+    private String prefix;
+ 
+    public void sendNotification(String details) {
+        String message = prefix + ": " + details;
+        rabbitTemplate.convertAndSend(RabbitMQConfig.APPOINTMENT_QUEUE, message);
+        System.out.println("Notification sent to RabbitMQ: " + message);
+    }
+}
+```
+
+Le contrôleur n'ajoute plus « New appointment : » lui-même. Le service est démarré une seule fois et n'est jamais redémarré pendant la démonstration.
+
+**1. Avant.** La notification porte le préfixe d'origine, `New appointment` :
+
+![Avant : New appointment](screenshots/Screenshot%20(2161).png)
+
+**2. Modification de la valeur** (`Rendez-vous confirme`) puis `POST /actuator/refresh`. La réponse liste la clé modifiée :
+
+![Réponse de /actuator/refresh](screenshots/Screenshot%20(2162).png)
+
+**3. Après.** Un nouveau rendez-vous utilise le nouveau texte, sans redémarrage :
+
+![Après : Rendez-vous confirme](screenshots/Screenshot%20(2163).png)
+
+## Le même scénario avec Git
+
+Une fois la configuration dans GitHub, il suffit de faire un commit, sans redémarrer ni le Config Server ni appointment-service :
+
+1. Commit sur GitHub : le préfixe passe de `Rendez-vous confirme` à `Rendez-vous via GitHub`.
+
+![Commit sur le dépôt smartcare-config](screenshots/Screenshot%20(2167).png)
+
+2. `POST /actuator/refresh` (réponse `["smartcare.notification.prefix"]`).
+3. Le nouveau rendez-vous affiche le texte du commit :
+
+![Rendez-vous via GitHub](screenshots/Screenshot%20(2166).png)
+
+## Profil docker
+
+Dans Docker, les adresses changent : `mongo`, `rabbitmq`, `eureka-server` et `keycloak` remplacent `localhost`. Elles sont écrites une seule fois, dans les fichiers du profil `docker` du dépôt. Avec `/appointment-service/docker`, le serveur renvoie quatre sources, de la plus précise à la plus générale :
+
+1. `appointment-service-docker.properties`
+2. `appointment-service.properties`
+3. `application-docker.properties`
+4. `application.properties`
+
+![Profil docker : 4 sources](screenshots/Screenshot%20(2168).png)
+
+L'`issuer-uri` reste `http://localhost:8089/...` dans `appointment-service.properties`, car c'est l'adresse écrite dans les jetons. Seule l'adresse de téléchargement des clés change en Docker (`jwk-set-uri` vers `keycloak:8089`).
+
+## Docker Compose
+
+Le service `config-server` est ajouté au fichier, avec un healthcheck :
+
+```yaml
+  config-server:
+    build: ./config-server
+    image: lynamoujahed/smartcare-config:1.0
+    container_name: config-server
+    ports:
+      - "8888:8888"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8888/actuator/health"]
+      interval: 10s
+      retries: 12
+      start_period: 30s
+```
+
+`appointment-service` n'a plus que deux variables d'environnement et attend que le Config Server soit `healthy` :
+
+```yaml
+  appointment-service:
+    # build, image et ports : inchangés
+    depends_on:
+      config-server:
+        condition: service_healthy
+      mongo:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      eureka-server:
+        condition: service_started
+      keycloak:
+        condition: service_started
+    environment:
+      - SPRING_CONFIG_IMPORT=optional:configserver:http://config-server:8888
+      - SPRING_PROFILES_ACTIVE=docker
+```
+
+Le `depends_on` avec `service_healthy` garantit que le serveur est prêt avant le client. Ainsi, avec `optional:`, le service ne démarre pas sans sa configuration.
+
+Le Dockerfile de config-server suit le même modèle que les autres services (port 8888). Son jar est construit avec Maven (`clean` puis `package`).
+
+## Test dans Docker
+
+La requête passe par la gateway (port 8080) avec un jeton, et le rendez-vous est créé (201) :
+
+![POST /api/appointments à travers la gateway](screenshots/Screenshot%20(2169).png)
+
+`appointment-service` envoie la notification avec le texte venu du Config Server, après un nouveau changement de préfixe sur GitHub et un `POST /actuator/refresh` (`Rendez-vous en Docker`) :
+
+![Notification envoyée par appointment-service](screenshots/Screenshot%20(2170).png)
+
+`patient-service` la reçoit via RabbitMQ :
+
+![Notification reçue par patient-service](screenshots/Screenshot%20(2171).png)
+
+## Priorité des sources
+
+Ligne de commande > variables d'environnement > Config Server (fichier le plus précis d'abord) > `application.properties` local.
+
+Une variable d'environnement oubliée dans le compose masquerait donc la valeur du dépôt. C'est pourquoi `appointment-service` n'en garde que deux dans le compose.
+
+## Problèmes rencontrés
+
+| Problème | Cause | Solution |
+|---|---|---|
+| Config Server en échec : « You need to configure a uri for the git repository » | Le `application.properties` du serveur contenait les deux lignes du client (port 8080, nom `appointment-service`, pas de profil `native`) | Restaurer le fichier du serveur : nom `config-server`, port 8888, profil `native` |
+| Valeurs masquées (`******`) dans `/actuator/env` | Spring Boot 3 masque les valeurs par défaut | `management.endpoint.env.show-values=ALWAYS` (démonstration uniquement) |
+| Changement de fichier invisible en backend native | Les fichiers sont dans le classpath du jar : il faut redémarrer le serveur | Passage au backend Git |
+
+## Limites et sécurité
+
+- Le dépôt `smartcare-config` est public : il ne contient que des valeurs de développement (`guest/guest`, adresses locales), aucun secret réel.
+- Le secret du client Keycloak et les mots de passe réels restent hors du dépôt.
+- `show-values=ALWAYS` n'est à utiliser que pour une démonstration.
+- patient-service et la gateway n'utilisent pas encore le Config Server (projets des coéquipiers).
+- L'image `smartcare-config` est construite pour Docker Compose en local. Elle n'est pas exécutée sur KillerCoda, dont la version allégée est restée sans Config Server.
 # Conclusion
 
 - Une seule commande démarre tout le système : `docker compose up --build -d`.
