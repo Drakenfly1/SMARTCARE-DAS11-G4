@@ -2,7 +2,14 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable, map } from 'rxjs';
 import { config } from '../../config';
-import { Appointment, Doctor, Patient, StatusAction } from './appointment.models';
+import {
+  Appointment,
+  Availability,
+  Doctor,
+  NewAppointment,
+  Patient,
+  StatusAction,
+} from './appointment.models';
 
 @Injectable({ providedIn: 'root' })
 export class AppointmentService {
@@ -15,6 +22,25 @@ export class AppointmentService {
 
   getMine(): Observable<Appointment[]> {
     return this.getList<Appointment>('/appointments/my');
+  }
+
+  getAvailability(doctorId: string, date: string): Observable<Availability> {
+    return this.http
+      .get<Availability | { message: string }>(`${this.api}/appointments/availability`, {
+        params: { doctorId, date },
+      })
+      .pipe(
+        map((body) => {
+          if (!('free' in body)) {
+            throw new Error(body.message);
+          }
+          return body;
+        }),
+      );
+  }
+
+  create(appointment: NewAppointment): Observable<void> {
+    return this.checkWrite(this.http.post(`${this.api}/appointments`, appointment));
   }
 
   changeStatus(id: string, action: StatusAction): Observable<void> {

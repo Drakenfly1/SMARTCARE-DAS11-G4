@@ -1,1 +1,20 @@
-<p>home works!</p>
+<h1>Welcome to SmartCare</h1>
+<p class="muted">The hospital platform for appointments, patients and care.</p>
+
+@if (auth.isLoggedIn) {
+  <div class="tiles">
+    <a class="card tile" routerLink="/appointments">
+      <h2>Appointments</h2>
+      <p class="muted">See and follow up on appointments.</p>
+    </a>
+
+    @if (auth.hasRole('admin') || auth.hasRole('user')) {
+      <a class="card tile" routerLink="/appointments/new">
+        <h2>New appointment</h2>
+        <p class="muted">Choose a doctor and a free time.</p>
+      </a>
+    }
+  </div>
+} @else {
+  <button type="button" class="primary" (click)="auth.login()">Log in to continue</button>
+}

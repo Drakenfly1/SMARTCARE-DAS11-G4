@@ -22,3 +22,15 @@ export interface Patient {
 }
 
 export type StatusAction = 'confirm' | 'complete' | 'cancel';
+
+export interface NewAppointment {
+  patientId: string;
+  doctorId: string;
+  dateTime: string;
+  reason: string;
+}
+
+export interface Availability {
+  free: string[];
+  busy: string[];
+}
