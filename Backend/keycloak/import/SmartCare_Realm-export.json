@@ -536,7 +536,27 @@
       "roles" : [ "manage-account", "view-groups" ]
     } ]
   },
-  "clients" : [ {
+  "clients" : [
+    {
+      "clientId" : "smartcare-frontend",
+      "enabled" : true,
+      "protocol" : "openid-connect",
+      "publicClient" : true,
+      "standardFlowEnabled" : true,
+      "implicitFlowEnabled" : false,
+      "directAccessGrantsEnabled" : false,
+      "serviceAccountsEnabled" : false,
+      "rootUrl" : "http://localhost:4200",
+      "redirectUris" : [ "http://localhost:4200/*" ],
+      "webOrigins" : [ "http://localhost:4200" ],
+      "fullScopeAllowed" : true,
+      "attributes" : {
+        "pkce.code.challenge.method" : "S256",
+        "post.logout.redirect.uris" : "http://localhost:4200/*"
+      },
+      "defaultClientScopes" : [ "web-origins", "acr", "profile", "roles", "basic", "email" ],
+      "optionalClientScopes" : [ "address", "phone", "offline_access", "organization", "microprofile-jwt" ]
+    },{
     "id" : "94766e6d-3057-470c-b539-8dee93a27739",
     "clientId" : "account",
     "name" : "${client_account}",

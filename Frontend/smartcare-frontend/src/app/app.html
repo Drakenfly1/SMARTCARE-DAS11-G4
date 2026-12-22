@@ -1,0 +1,13 @@
+<nav>
+  <a routerLink="/">SmartCare</a> |
+  <a routerLink="/appointments">Appointments</a> |
+
+  @if (auth.isLoggedIn) {
+    <span>{{ auth.username }} ({{ auth.roles.join(', ') }})</span>
+    <button type="button" (click)="auth.logout()">Logout</button>
+  } @else {
+    <button type="button" (click)="auth.login()">Login</button>
+  }
+</nav>
+
+<router-outlet />
