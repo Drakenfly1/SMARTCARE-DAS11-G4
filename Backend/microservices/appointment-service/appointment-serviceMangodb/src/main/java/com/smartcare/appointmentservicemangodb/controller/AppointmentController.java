@@ -19,6 +19,7 @@ import java.time.LocalTime;
 import java.util.ArrayList;
 
 import com.smartcare.appointmentservicemangodb.model.Doctor;
+import com.smartcare.appointmentservicemangodb.event.AppointmentEventType;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Criteria;
@@ -132,10 +133,7 @@ public class AppointmentController {
         appointment.setStatus("SCHEDULED");
         Appointment saved = repository.save(appointment);
 
-        appointmentProducer.sendNotification(
-                "New appointment: patient " + saved.getPatientId()
-                        + " with doctor " + saved.getDoctorId()
-                        + " on " + saved.getDateTime());
+        appointmentProducer.sendNotification(AppointmentEventType.APPOINTMENT_CREATED, saved);
 
         return saved;
     }
@@ -152,6 +150,8 @@ public class AppointmentController {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "A " + existing.getStatus() + " appointment cannot be modified");
         }
+        boolean rescheduled = changes.getDateTime() != null
+                && !changes.getDateTime().equals(existing.getDateTime());
         if (changes.getDateTime() != null) {
             if (changes.getDateTime().isBefore(LocalDateTime.now())) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "dateTime must be in the future");
@@ -166,7 +166,11 @@ public class AppointmentController {
         if (changes.getReason() != null) {
             existing.setReason(changes.getReason());
         }
-        return repository.save(existing);
+        Appointment saved = repository.save(existing);
+        if (rescheduled) {
+            appointmentProducer.sendNotification(AppointmentEventType.APPOINTMENT_RESCHEDULED, saved);
+        }
+        return saved;
     }
 
     @PreAuthorize("hasRole('admin')")
@@ -209,7 +213,15 @@ public class AppointmentController {
                     "Cannot change status from " + appointment.getStatus() + " to " + newStatus);
         }
         appointment.setStatus(newStatus);
-        return repository.save(appointment);
+        Appointment saved = repository.save(appointment);
+        AppointmentEventType eventType = switch (newStatus) {
+            case "CONFIRMED" -> AppointmentEventType.APPOINTMENT_CONFIRMED;
+            case "CANCELLED" -> AppointmentEventType.APPOINTMENT_CANCELLED;
+            case "DONE" -> AppointmentEventType.APPOINTMENT_COMPLETED;
+            default -> throw new IllegalArgumentException("Unsupported appointment status: " + newStatus);
+        };
+        appointmentProducer.sendNotification(eventType, saved);
+        return saved;
     }
     private void checkDoctorOwnsIt(String appointmentId, Authentication auth, Jwt jwt) {
         boolean isAdmin = auth.getAuthorities().stream()

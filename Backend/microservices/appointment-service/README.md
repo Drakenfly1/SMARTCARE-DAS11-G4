@@ -265,15 +265,28 @@ public interface PatientClient {
 - `FeignAuthConfig` retransmet l'en-tête `Authorization` de la requête entrante, pour que le jeton Keycloak suive jusqu'à `patient-service`.
 - Les erreurs distantes sont transformées en codes HTTP par `RemoteErrorHandler`.
 
-## RabbitMQ (asynchrone) : notifier la création
+## RabbitMQ (asynchrone) : notifier les changements de rendez-vous
 
-Après chaque création, `AppointmentProducer` envoie un message texte dans la file durable `appointmentQueue` :
+Après la création, le déplacement ou le changement de statut (`confirm`,
+`cancel`, `complete`), `AppointmentProducer` publie un événement JSON dans la
+file durable `appointmentQueue`. Chaque événement possède un identifiant UUID
+unique et contient uniquement les informations nécessaires à l'historique patient :
 
+```json
+{
+  "eventId": "3d0abf14-d087-4c0b-9587-07c9f9fa0001",
+  "type": "APPOINTMENT_CONFIRMED",
+  "appointmentId": "appointment-id",
+  "patientId": "1",
+  "dateTime": "2027-02-10T10:00:00"
+}
 ```
-New appointment: patient <patientId> with doctor <doctorId> on <dateTime>
-```
 
-Un consommateur dans le service d'un coéquipier affiche la notification. Le producteur n'attend pas de réponse : si le consommateur est arrêté, le message reste dans la file.
+`patient-service` consomme l'événement, vérifie le patient, puis l'enregistre
+dans son historique accessible par `GET /api/patients/{id}/notifications`.
+L'identifiant unique empêche de créer plusieurs entrées si RabbitMQ livre un
+événement de nouveau. Les messages qui échouent après trois tentatives sont
+envoyés dans la file durable `appointmentQueue.dlq`.
 
 ```properties
 spring.rabbitmq.host=localhost

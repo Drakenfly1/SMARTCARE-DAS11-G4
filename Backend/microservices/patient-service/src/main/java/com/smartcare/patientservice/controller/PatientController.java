@@ -1,7 +1,9 @@
 package com.smartcare.patientservice.controller;
 
+import com.smartcare.patientservice.dto.PatientNotificationResponse;
 import com.smartcare.patientservice.dto.PatientRequest;
 import com.smartcare.patientservice.dto.PatientResponse;
+import com.smartcare.patientservice.service.PatientNotificationService;
 import com.smartcare.patientservice.service.PatientService;
 import jakarta.validation.Valid;
 import org.springframework.data.domain.Page;
@@ -25,9 +27,11 @@ import java.net.URI;
 public class PatientController {
 
     private final PatientService patientService;
+    private final PatientNotificationService notificationService;
 
-    public PatientController(PatientService patientService) {
+    public PatientController(PatientService patientService, PatientNotificationService notificationService) {
         this.patientService = patientService;
+        this.notificationService = notificationService;
     }
 
     @PostMapping
@@ -61,6 +65,16 @@ public class PatientController {
     @GetMapping("/{id}")
     public PatientResponse getById(@PathVariable Long id) {
         return patientService.getById(id);
+    }
+
+    @GetMapping("/{id}/notifications")
+    public Page<PatientNotificationResponse> notifications(
+            @PathVariable Long id,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size
+    ) {
+        return notificationService.findByPatient(
+                id, PageRequest.of(normalizePage(page), normalizeSize(size)));
     }
 
     @PutMapping("/{id}")

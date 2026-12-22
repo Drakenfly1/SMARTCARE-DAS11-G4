@@ -8,6 +8,7 @@
         <option value="$PROJECT_DIR$/patient-service/pom.xml" />
         <option value="$PROJECT_DIR$/Backend/microservices/patient-service/pom.xml" />
         <option value="$PROJECT_DIR$/Backend/gateway/pom.xml" />
+        <option value="$PROJECT_DIR$/Backend/microservices/appointment-service/appointment-serviceMangodb/pom.xml" />
       </list>
     </option>
   </component>
