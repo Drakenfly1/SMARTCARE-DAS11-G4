@@ -5,6 +5,7 @@ import jakarta.validation.constraints.Min;
 import com.smartcare.pharmacyservice.model.Stock;
 import com.smartcare.pharmacyservice.service.StockService;
 
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.annotation.Validated;
@@ -17,6 +18,7 @@ import java.util.List;
 
 
 @RestController
+@PreAuthorize("hasRole('ADMIN')")
 @RequestMapping("/api/stocks")
 @Validated
 public class StockController {
@@ -40,16 +42,19 @@ public class StockController {
                 .body(service.create(stock));
     }
 
+    @PreAuthorize("hasAnyRole('ADMIN', 'USER')")
     @GetMapping
     public List<Stock> getAll() {
         return service.findAll();
     }
 
+    @PreAuthorize("hasAnyRole('ADMIN', 'USER')")
     @GetMapping("/alerts")
     public List<Stock> getAlerts() {
         return service.getLowStocks();
     }
 
+    @PreAuthorize("hasAnyRole('ADMIN', 'USER')")
     @GetMapping("/{id}")
     public Stock getById(@PathVariable String id) {
         return service.findById(id);
