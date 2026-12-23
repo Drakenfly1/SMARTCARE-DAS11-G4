@@ -1,0 +1,37 @@
+<header class="topbar">
+  <a class="brand" routerLink="/">✚ SmartCare</a>
+
+  <nav>
+    @if (auth.canAccessAppointments || !auth.isLoggedIn) {
+      <a
+        routerLink="/appointments"
+        routerLinkActive="active"
+        [routerLinkActiveOptions]="{ exact: true }"
+      >
+        Appointments
+      </a>
+    }
+    @if (auth.canAccessPharmacy || !auth.isLoggedIn) {
+      <a routerLink="/pharmacy" routerLinkActive="active">Pharmacy</a>
+    }
+    @if (auth.hasRole('admin') || auth.hasRole('user')) {
+      <a routerLink="/appointments/new" routerLinkActive="active">New appointment</a>
+    }
+  </nav>
+
+  <div class="user">
+    @if (auth.isLoggedIn) {
+      <span
+        >{{ auth.username }}
+        <span class="role">{{ auth.roles.concat(auth.pharmacyRoles).join(', ') }}</span></span
+      >
+      <button type="button" (click)="auth.logout()">Logout</button>
+    } @else {
+      <button type="button" class="primary" (click)="auth.login()">Login</button>
+    }
+  </div>
+</header>
+
+<main class="page">
+  <router-outlet />
+</main>

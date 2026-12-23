@@ -1,0 +1,441 @@
+<section class="pharmacy">
+  <div class="page-header pharmacy-heading">
+    <div>
+      <h1>Pharmacy</h1>
+      <p class="muted">Medication catalog and inventory operations</p>
+    </div>
+    <div class="heading-actions">
+      <span class="access-label">{{
+        auth.canManagePharmacy ? 'Pharmacy manager' : 'Pharmacist'
+      }}</span>
+      <button type="button" (click)="load()" [disabled]="loading() || busy()">Refresh</button>
+    </div>
+  </div>
+
+  <nav class="pharmacy-tabs" aria-label="Pharmacy sections">
+    @for (item of tabs; track item.id) {
+      @if (!item.manager || auth.canManagePharmacy) {
+        <button
+          type="button"
+          [class.selected]="tab() === item.id"
+          [attr.aria-current]="tab() === item.id ? 'page' : null"
+          [disabled]="busy()"
+          (click)="selectTab(item.id)"
+        >
+          {{ item.label }}
+        </button>
+      }
+    }
+  </nav>
+
+  @if (notification()) {
+    <p class="notice" role="status">{{ notification() }}</p>
+  }
+  @if (actionError()) {
+    <p class="error-banner" role="alert">{{ actionError() }}</p>
+  }
+
+  @if (editor(); as currentEditor) {
+    <section class="card editor-card">
+      <div class="section-heading">
+        <h2>
+          @switch (currentEditor) {
+            @case ('medication') {
+              {{ editingId ? 'Edit medication' : 'Add medication' }}
+            }
+            @case ('category') {
+              {{ editingId ? 'Edit category' : 'Add category' }}
+            }
+            @case ('stock') {
+              Create inventory record
+            }
+            @case ('movement') {
+              {{ movementType === 'entry' ? 'Stock entry' : 'Stock exit' }}
+            }
+          }
+        </h2>
+        <button type="button" (click)="cancel()" [disabled]="busy()">Cancel</button>
+      </div>
+      <form #form="ngForm" (ngSubmit)="save(form)" class="editor-form">
+        @switch (currentEditor) {
+          @case ('medication') {
+            <label>Name <input name="name" [(ngModel)]="medication.name" required /></label>
+            <label
+              >Reference <input name="reference" [(ngModel)]="medication.reference" required
+            /></label>
+            <label>Dosage <input name="dosage" [(ngModel)]="medication.dosage" /></label>
+            <label>Unit <input name="unit" [(ngModel)]="medication.unit" /></label>
+            <label
+              >Unit price
+              <input
+                name="price"
+                type="number"
+                min="0"
+                step="0.01"
+                [(ngModel)]="medication.price"
+                required
+            /></label>
+            <label
+              >Expiration date
+              <input name="expiration" type="date" [(ngModel)]="medication.expirationDate"
+            /></label>
+            <label
+              >Category
+              <select name="categoryId" [(ngModel)]="medication.categoryId">
+                <option [ngValue]="null">No category</option>
+                @for (c of categories(); track c.id) {
+                  <option [ngValue]="c.id">{{ c.name }}</option>
+                }
+              </select>
+            </label>
+            <label class="wide"
+              >Description
+              <textarea name="description" rows="3" [(ngModel)]="medication.description"></textarea>
+            </label>
+          }
+          @case ('category') {
+            <label>Name <input name="categoryName" [(ngModel)]="category.name" required /></label>
+            <label class="wide"
+              >Description
+              <textarea
+                name="categoryDescription"
+                rows="3"
+                [(ngModel)]="category.description"
+              ></textarea>
+            </label>
+          }
+          @case ('stock') {
+            <label
+              >Medication
+              <select name="medicationId" [(ngModel)]="stock.medicationId" required>
+                <option value="">Select a medication</option>
+                @for (m of availableMedications(); track m.id) {
+                  <option [value]="m.id">{{ m.name }} — {{ m.reference }}</option>
+                }
+              </select>
+            </label>
+            <label
+              >Minimum quantity
+              <input
+                name="minimumQuantity"
+                type="number"
+                min="0"
+                step="1"
+                [(ngModel)]="stock.minimumQuantity"
+                required
+            /></label>
+            <p class="muted wide">Initial quantity is zero. Record an entry to add inventory.</p>
+          }
+          @case ('movement') {
+            @if (selectedStock; as s) {
+              <p class="muted wide">
+                {{ medicationName(s.medicationId) }} · Available: {{ s.quantity }} · Operator:
+                {{ auth.username }}
+              </p>
+              <label
+                >Quantity
+                <input
+                  name="quantity"
+                  type="number"
+                  min="1"
+                  step="1"
+                  [max]="movementType === 'exit' ? s.quantity : null"
+                  [(ngModel)]="movement.quantity"
+                  required
+              /></label>
+              <label class="wide"
+                >Reason
+                <textarea name="reason" rows="3" [(ngModel)]="movement.reason" required></textarea>
+              </label>
+            }
+          }
+        }
+        <div class="wide form-actions">
+          <button type="submit" class="primary" [disabled]="busy() || form.invalid">
+            {{ busy() ? 'Saving…' : 'Save' }}
+          </button>
+        </div>
+      </form>
+    </section>
+  }
+
+  @if (loading()) {
+    <div class="card empty-state" role="status">Loading pharmacy data…</div>
+  } @else if (error()) {
+    <div class="card empty-state" role="alert">
+      <p class="error">{{ error() }}</p>
+      <button type="button" (click)="load()">Retry</button>
+    </div>
+  } @else {
+    @switch (tab()) {
+      @case ('medications') {
+        <div class="section-heading">
+          <h2>
+            Medication catalog <span class="count">{{ medications().length }}</span>
+          </h2>
+          <div class="heading-actions">
+            <input
+              type="search"
+              aria-label="Search medications"
+              placeholder="Name, reference or dosage"
+              [ngModel]="query()"
+              (ngModelChange)="query.set($event)"
+            />
+            @if (auth.canManagePharmacy) {
+              <button type="button" class="primary" (click)="openMedication()" [disabled]="busy()">
+                + Add medication
+              </button>
+            }
+          </div>
+        </div>
+        <div class="card table-card">
+          <table>
+            <thead>
+              <tr>
+                <th>Medication</th>
+                <th>Reference</th>
+                <th>Category</th>
+                <th>Unit price</th>
+                <th>Expires</th>
+                @if (auth.canManagePharmacy) {
+                  <th>Actions</th>
+                }
+              </tr>
+            </thead>
+            <tbody>
+              @for (m of searchResults(); track m.id) {
+                <tr>
+                  <td>
+                    <strong>{{ m.name }}</strong
+                    ><small>{{ m.dosage || '—' }} · {{ m.unit || '—' }}</small
+                    ><small>{{ m.description }}</small>
+                  </td>
+                  <td>{{ m.reference }}</td>
+                  <td>{{ categoryName(m.categoryId) }}</td>
+                  <td>{{ m.price | number: '1.2-2' }}</td>
+                  <td>{{ m.expirationDate || '—' }}</td>
+                  @if (auth.canManagePharmacy) {
+                    <td>
+                      <div class="actions">
+                        <button type="button" (click)="openMedication(m)" [disabled]="busy()">
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          class="danger"
+                          (click)="deleteMedication(m)"
+                          [disabled]="busy()"
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    </td>
+                  }
+                </tr>
+              } @empty {
+                <tr>
+                  <td [attr.colspan]="auth.canManagePharmacy ? 6 : 5">No medications found.</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+      @case ('categories') {
+        <div class="section-heading">
+          <h2>
+            Categories <span class="count">{{ categories().length }}</span>
+          </h2>
+          <button type="button" class="primary" (click)="openCategory()" [disabled]="busy()">
+            + Add category
+          </button>
+        </div>
+        <div class="card table-card">
+          <table>
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Description</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (c of categories(); track c.id) {
+                <tr>
+                  <td>
+                    <strong>{{ c.name }}</strong>
+                  </td>
+                  <td>{{ c.description || '—' }}</td>
+                  <td>
+                    <div class="actions">
+                      <button type="button" (click)="openCategory(c)" [disabled]="busy()">
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        class="danger"
+                        (click)="deleteCategory(c)"
+                        [disabled]="busy()"
+                      >
+                        Delete
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              } @empty {
+                <tr>
+                  <td colspan="3">No categories yet.</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+      @case ('stocks') {
+        <div class="section-heading">
+          <h2>
+            Inventory <span class="count">{{ stocks().length }}</span>
+          </h2>
+          @if (auth.canManagePharmacy) {
+            <button
+              type="button"
+              class="primary"
+              (click)="openStock()"
+              [disabled]="busy() || availableMedications().length === 0"
+            >
+              + Create stock
+            </button>
+          }
+        </div>
+        <div class="card table-card">
+          <table>
+            <thead>
+              <tr>
+                <th>Medication</th>
+                <th>Quantity</th>
+                <th>Minimum</th>
+                <th>Updated</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (s of stocks(); track s.id) {
+                <tr>
+                  <td>
+                    <strong>{{ medicationName(s.medicationId) }}</strong>
+                  </td>
+                  <td>{{ s.quantity }}</td>
+                  <td>{{ s.minimumQuantity }}</td>
+                  <td>{{ s.lastUpdated | date: 'dd/MM/yyyy HH:mm' }}</td>
+                  <td>
+                    <div class="actions">
+                      <button type="button" (click)="openMovement(s, 'entry')" [disabled]="busy()">
+                        + Entry
+                      </button>
+                      <button
+                        type="button"
+                        (click)="openMovement(s, 'exit')"
+                        [disabled]="busy() || s.quantity === 0"
+                      >
+                        − Exit
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              } @empty {
+                <tr>
+                  <td colspan="5">No inventory records yet.</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+      @case ('alerts') {
+        <div class="section-heading">
+          <h2>
+            Low stock alerts <span class="count">{{ stocks().length }}</span>
+          </h2>
+        </div>
+        <div class="card table-card">
+          <table>
+            <thead>
+              <tr>
+                <th>Medication</th>
+                <th>Quantity</th>
+                <th>Minimum</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (s of stocks(); track s.id) {
+                <tr>
+                  <td>
+                    <strong>{{ medicationName(s.medicationId) }}</strong>
+                  </td>
+                  <td>{{ s.quantity }}</td>
+                  <td>{{ s.minimumQuantity }}</td>
+                  <td>
+                    <span class="badge cancelled">{{
+                      s.quantity === 0 ? 'Out of stock' : 'Low stock'
+                    }}</span>
+                  </td>
+                </tr>
+              } @empty {
+                <tr>
+                  <td colspan="4">No low stock alerts.</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+      @case ('movements') {
+        <div class="section-heading">
+          <h2>
+            Stock history <span class="count">{{ movements().length }}</span>
+          </h2>
+        </div>
+        <div class="card table-card">
+          <table>
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Medication</th>
+                <th>Type</th>
+                <th>Quantity</th>
+                <th>Reason</th>
+                <th>Operator</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (m of movements(); track m.id) {
+                <tr>
+                  <td>{{ m.movementDate | date: 'dd/MM/yyyy HH:mm' }}</td>
+                  <td>
+                    <strong>{{ medicationName(m.medicationId) }}</strong>
+                  </td>
+                  <td>
+                    <span
+                      class="badge"
+                      [class.done]="m.type === 'ENTRY'"
+                      [class.cancelled]="m.type === 'EXIT'"
+                      >{{ m.type }}</span
+                    >
+                  </td>
+                  <td>{{ m.quantity }}</td>
+                  <td>{{ m.reason }}</td>
+                  <td>{{ m.performedBy }}</td>
+                </tr>
+              } @empty {
+                <tr>
+                  <td colspan="6">No stock movements yet.</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    }
+  }
+</section>

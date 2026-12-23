@@ -1,0 +1,77 @@
+<div class="page-header">
+  <h1>{{ onlyMine ? 'My appointments' : 'Appointments' }}</h1>
+  <button type="button" (click)="load()" [disabled]="loading()">Refresh</button>
+</div>
+
+@if (actionError()) {
+  <p class="error">{{ actionError() }}</p>
+}
+
+@if (loading()) {
+  <p>Loading...</p>
+} @else if (error()) {
+  <p class="error">{{ error() }}</p>
+} @else {
+  <div class="card table-card">
+    <table>
+      <thead>
+        <tr>
+          <th>Date</th>
+          <th>Patient</th>
+          <th>Doctor</th>
+          <th>Reason</th>
+          <th>Status</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (appointment of appointments(); track appointment.id) {
+          <tr>
+            <td>{{ appointment.dateTime | date: 'dd/MM/yyyy HH:mm' }}</td>
+            <td>{{ patientName(appointment.patientId) }}</td>
+            <td>{{ doctorName(appointment.doctorId) }}</td>
+            <td>{{ appointment.reason }}</td>
+            <td>
+              <span class="badge" [class]="appointment.status.toLowerCase()">
+                {{ appointment.status }}
+              </span>
+            </td>
+            <td>
+              <div class="actions">
+                @if (canConfirm(appointment)) {
+                  <button type="button" (click)="change(appointment, 'confirm')" [disabled]="busy()">
+                    Confirm
+                  </button>
+                }
+                @if (canComplete(appointment)) {
+                  <button type="button" (click)="change(appointment, 'complete')" [disabled]="busy()">
+                    Complete
+                  </button>
+                }
+                @if (canCancel(appointment)) {
+                  <button type="button" (click)="change(appointment, 'cancel')" [disabled]="busy()">
+                    Cancel
+                  </button>
+                }
+                @if (isAdmin) {
+                  <button
+                    type="button"
+                    class="danger"
+                    (click)="remove(appointment)"
+                    [disabled]="busy()"
+                  >
+                    Delete
+                  </button>
+                }
+              </div>
+            </td>
+          </tr>
+        } @empty {
+          <tr>
+            <td colspan="6">No appointments yet.</td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+}
