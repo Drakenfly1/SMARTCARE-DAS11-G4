@@ -4,6 +4,7 @@ import jakarta.validation.Valid;
 import com.smartcare.pharmacyservice.model.Medication;
 import com.smartcare.pharmacyservice.service.MedicationService;
 
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -11,6 +12,7 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
 @RestController
+@PreAuthorize("hasRole('ADMIN')")
 @RequestMapping("/api/medications")
 public class MedicationController {
 
@@ -28,11 +30,13 @@ public class MedicationController {
                 .body(service.create(medication));
     }
 
+    @PreAuthorize("hasAnyRole('ADMIN', 'USER')")
     @GetMapping
     public List<Medication> getAll() {
         return service.findAll();
     }
 
+    @PreAuthorize("hasAnyRole('ADMIN', 'USER')")
     @GetMapping("/{id}")
     public Medication getById(@PathVariable String id) {
         return service.findById(id);

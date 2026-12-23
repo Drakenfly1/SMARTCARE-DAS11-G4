@@ -3,11 +3,13 @@ package com.smartcare.pharmacyservice.controller;
 import com.smartcare.pharmacyservice.model.StockMovement;
 import com.smartcare.pharmacyservice.service.StockMovementService;
 
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
 @RestController
+@PreAuthorize("hasAnyRole('ADMIN', 'USER')")
 @RequestMapping("/api/stock-movements")
 public class StockMovementController {
 
