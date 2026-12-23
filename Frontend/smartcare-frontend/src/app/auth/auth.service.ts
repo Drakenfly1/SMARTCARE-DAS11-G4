@@ -38,6 +38,10 @@ export class AuthService {
     return this.keycloak.login({ redirectUri: window.location.origin + path });
   }
 
+  register(): Promise<void> {
+    return this.keycloak.register({ redirectUri: window.location.origin + '/' });
+  }
+
   logout(): Promise<void> {
     return this.keycloak.logout({ redirectUri: window.location.origin + '/' });
   }

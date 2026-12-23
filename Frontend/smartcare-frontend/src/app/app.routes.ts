@@ -6,7 +6,12 @@ import { Home } from './features/home/home';
 
 export const routes: Routes = [
   { path: '', component: Home },
-  { path: 'appointments', component: AppointmentList, canActivate: [authGuard] },
+  {
+    path: 'appointments',
+    component: AppointmentList,
+    canActivate: [authGuard],
+    data: { roles: ['admin', 'user', 'doctor'] },
+  },
   {
     path: 'appointments/new',
     component: AppointmentForm,

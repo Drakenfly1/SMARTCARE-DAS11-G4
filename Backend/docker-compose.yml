@@ -49,6 +49,7 @@ services:
       - "8089:8089"
     volumes:
       - ./keycloak/import:/opt/keycloak/data/import
+      - ./keycloak/themes:/opt/keycloak/themes
 
   eureka-server:
     build: ./eureka-server

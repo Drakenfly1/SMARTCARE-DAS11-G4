@@ -1,6 +1,7 @@
 import { DatePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, OnInit, inject, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { Observable, catchError, forkJoin, of } from 'rxjs';
 import { AuthService } from '../../../auth/auth.service';
 import { Appointment, Doctor, Patient, StatusAction } from '../appointment.models';
@@ -8,7 +9,7 @@ import { AppointmentService } from '../appointment.service';
 
 @Component({
   selector: 'app-appointment-list',
-  imports: [DatePipe],
+  imports: [DatePipe, RouterLink],
   templateUrl: './appointment-list.html',
   styleUrl: './appointment-list.css',
 })

@@ -1,20 +1,35 @@
-<h1>Welcome to SmartCare</h1>
-<p class="muted">The hospital platform for appointments, patients and care.</p>
+<section class="hero">
+  <div class="intro">
+    <h1>{{ auth.isLoggedIn ? 'Welcome back, ' + auth.username : 'Care starts on time' }}</h1>
+    <p>SmartCare keeps patients, doctors and appointments organised in one place.</p>
 
-@if (auth.isLoggedIn) {
-  <div class="tiles">
-    <a class="card tile" routerLink="/appointments">
-      <h2>Appointments</h2>
-      <p class="muted">See and follow up on appointments.</p>
-    </a>
-
-    @if (auth.hasRole('admin') || auth.hasRole('user')) {
-      <a class="card tile" routerLink="/appointments/new">
-        <h2>New appointment</h2>
-        <p class="muted">Choose a doctor and a free time.</p>
-      </a>
+    @if (!auth.isLoggedIn) {
+      <button type="button" class="primary" (click)="auth.login()">Log in</button>
+      <button type="button" (click)="auth.register()">Create an account</button>
+    } @else if (auth.roles.length) {
+      <a class="cta" routerLink="/appointments">Open appointments</a>
+    } @else {
+      <p>An administrator must approve your account. Then log out and log in again.</p>
     }
   </div>
-} @else {
-  <button type="button" class="primary" (click)="auth.login()">Log in to continue</button>
-}
+
+  <svg class="pulse" viewBox="0 0 400 160" aria-hidden="true">
+    <path pathLength="1" d="M0 90H110l20-35 30 80 35-115 30 95 20-25h155" />
+  </svg>
+</section>
+
+<h2>From booking to visit</h2>
+<ol class="steps">
+  <li>
+    <h3>Book a free time</h3>
+    <p>Choose a patient, a doctor and an available slot.</p>
+  </li>
+  <li>
+    <h3>Confirm the visit</h3>
+    <p>The medical team confirms the appointment.</p>
+  </li>
+  <li>
+    <h3>Complete it</h3>
+    <p>After the visit, it's marked as done.</p>
+  </li>
+</ol>
