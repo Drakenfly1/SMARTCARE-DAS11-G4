@@ -12,7 +12,7 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
 @RestController
-@PreAuthorize("hasRole('ADMIN')")
+@PreAuthorize("hasRole('RESPONSABLE_PHARMACIE')")
 @RequestMapping("/api/categories")
 public class CategoryController {
 
@@ -32,14 +32,12 @@ public class CategoryController {
     }
 
     // GET : Lister
-    @PreAuthorize("hasAnyRole('ADMIN', 'USER')")
     @GetMapping
     public List<Category> getAll() {
         return service.findAll();
     }
 
     // GET : Rechercher par ID
-    @PreAuthorize("hasAnyRole('ADMIN', 'USER')")
     @GetMapping("/{id}")
     public Category getById(@PathVariable String id) {
         return service.findById(id);

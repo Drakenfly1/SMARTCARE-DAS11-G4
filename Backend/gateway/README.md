@@ -58,7 +58,7 @@ Les chemins et ports ci-dessus sont une base d'integration, **pas** une confirma
 6. Pour `dynamic`, verifier sur `http://localhost:8761` que les noms Eureka correspondent aux URI `lb://`.
 
 ## Securite et limites
-La Gateway valide les JWT du realm `SmartCare_Realm` (issuer local par defaut sur 9090, variable `KEYCLOAK_ISSUER_URI`) et transmet le header Authorization aux services. Pharmacy valide aussi le JWT et applique ses roles. Voir le [guide de Pharmacy](../microservices/pharmacy-service/README.md) pour la configuration du client `pharmacy-service`, des rôles `admin` et `user`, et du mapper d'audience. Le Gateway est un Resource Server : il valide puis transmet le Bearer JWT, il ne fait pas le login navigateur. CORS frontend et la sécurité des autres microservices directs restent à traiter.
+La Gateway valide les JWT du realm `SmartCare_Realm` (issuer local par defaut sur 9090, variable `KEYCLOAK_ISSUER_URI`) et transmet le header Authorization aux services. Pharmacy valide aussi le JWT et applique ses roles. Voir le [guide de Pharmacy](../microservices/pharmacy-service/README.md) pour la configuration du client `pharmacy-service`, des rôles `responsable_pharmacie` et `pharmacien`, et du mapper d'audience. Le Gateway est un Resource Server : il valide puis transmet le Bearer JWT, il ne fait pas le login navigateur. CORS frontend et la sécurité des autres microservices directs restent à traiter.
 
 ## Atelier Keycloak : test du Gateway avec Pharmacy
 
@@ -74,9 +74,9 @@ $env:GATEWAY_PROFILE="dynamic"
 Si 8080 est occupé, définir `$env:GATEWAY_PORT="8003"` dans ce terminal avant le lancement. Vérifier dans Eureka que `SMARTCARE-API-GATEWAY` et `PHARMACY-SERVICE` sont UP.
 
 Dans Postman, envoyer GET `http://localhost:8080/api/medications` sans token : 401 attendu.
-Puis utiliser le token du client `pharmacy-service` obtenu avec Ahmed (admin) ou Amine (user) : GET 200 attendu, POST 201 pour admin et 403 pour user. Ne pas changer la configuration du client Pharmacy.
+Puis utiliser le token du client `pharmacy-service` obtenu avec Ahmed (responsable_pharmacie) ou Amine (pharmacien) : GET 200 attendu, POST médicament 201 pour le responsable et 403 pour le pharmacien. Le pharmacien peut cependant enregistrer les mouvements de stock existant, conformément au diagramme UML. Utiliser les rôles métier et l'audience Pharmacy du README correspondant.
 
-Pour reproduire séparément l'atelier Gateway en Client Credentials, créer le client OpenID Connect `gateway` dans le même realm, avec Client authentication et Service account roles activés, et Standard flow / Direct access grants désactivés. Attribuer uniquement le rôle client `pharmacy-service/user` à son compte de service; si Full scope allowed est désactivé, attribuer ce rôle au scope dédié du client gateway. Vérifier le scope `roles` et ajouter un mapper Audience sur le scope dédié, Included Client Audience = `pharmacy-service`, access token On, ID token Off. Récupérer le secret via l'onglet Credentials.
+Pour reproduire séparément l'atelier Gateway en Client Credentials, créer le client OpenID Connect `gateway` dans le même realm, avec Client authentication et Service account roles activés, et Standard flow / Direct access grants désactivés. Créer le rôle client technique `gateway_read` dans le client `pharmacy-service` et l'attribuer uniquement au compte de service de `gateway` ; si Full scope allowed est désactivé, attribuer ce rôle au scope dédié du client gateway. Les deux rôles métier ne sont pas attribués au compte technique. Vérifier le scope `roles` et ajouter un mapper Audience sur le scope dédié, Included Client Audience = `pharmacy-service`, access token On, ID token Off. Récupérer le secret via l'onglet Credentials.
 
 Dans Postman : OAuth 2.0 → Client Credentials, token URL `http://localhost:9090/realms/SmartCare_Realm/protocol/openid-connect/token`, Client ID `gateway`, secret correspondant, authentification Basic. Cliquer Use Token. Le GET Pharmacy doit être autorisé, sans accorder de droit d'écriture au compte technique.
 

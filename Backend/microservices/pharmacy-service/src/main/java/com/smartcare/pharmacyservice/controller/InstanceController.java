@@ -8,7 +8,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.Map;
 
 @RestController
-@PreAuthorize("hasAnyRole('ADMIN', 'USER')")
+@PreAuthorize("hasAnyRole('RESPONSABLE_PHARMACIE', 'PHARMACIEN', 'GATEWAY_READ')")
 public class InstanceController {
 
     @Value("${server.port:8074}")

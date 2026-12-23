@@ -35,13 +35,31 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(HttpMethod.GET, "/actuator/health", "/actuator/info").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/**").hasAnyRole("ADMIN", "USER")
-                        .requestMatchers(HttpMethod.HEAD, "/api/**").hasAnyRole("ADMIN", "USER")
-                        .requestMatchers(HttpMethod.POST, "/api/**").hasRole("ADMIN")
-                        .requestMatchers(HttpMethod.PUT, "/api/**").hasRole("ADMIN")
-                        .requestMatchers(HttpMethod.PATCH, "/api/**").hasRole("ADMIN")
-                        .requestMatchers(HttpMethod.DELETE, "/api/**").hasRole("ADMIN")
-                        .requestMatchers("/actuator/**").hasRole("ADMIN")
+                        // Le rôle métier Responsable hérite de toutes les opérations du Pharmacien.
+                        // Le compte technique Gateway ne possède qu'un accès de lecture très ciblé.
+                        .requestMatchers(HttpMethod.GET, "/api/medications", "/api/medications/instance")
+                        .hasAnyRole("PHARMACIEN", "RESPONSABLE_PHARMACIE", "GATEWAY_READ")
+                        .requestMatchers(HttpMethod.HEAD, "/api/medications", "/api/medications/instance")
+                        .hasAnyRole("PHARMACIEN", "RESPONSABLE_PHARMACIE", "GATEWAY_READ")
+                        .requestMatchers(HttpMethod.GET, "/api/categories", "/api/categories/**", "/api/stocks/alerts")
+                        .hasRole("RESPONSABLE_PHARMACIE")
+                        .requestMatchers(HttpMethod.HEAD, "/api/categories", "/api/categories/**", "/api/stocks/alerts")
+                        .hasRole("RESPONSABLE_PHARMACIE")
+                        .requestMatchers(HttpMethod.GET, "/api/medications/**", "/api/stocks", "/api/stocks/**",
+                                "/api/stock-movements", "/api/stock-movements/**")
+                        .hasAnyRole("PHARMACIEN", "RESPONSABLE_PHARMACIE")
+                        .requestMatchers(HttpMethod.HEAD, "/api/medications/**", "/api/stocks", "/api/stocks/**",
+                                "/api/stock-movements", "/api/stock-movements/**")
+                        .hasAnyRole("PHARMACIEN", "RESPONSABLE_PHARMACIE")
+                        .requestMatchers(HttpMethod.POST, "/api/stocks/*/entry", "/api/stocks/*/exit")
+                        .hasAnyRole("PHARMACIEN", "RESPONSABLE_PHARMACIE")
+                        .requestMatchers(HttpMethod.POST, "/api/medications", "/api/categories", "/api/stocks")
+                        .hasRole("RESPONSABLE_PHARMACIE")
+                        .requestMatchers(HttpMethod.PUT, "/api/medications/*", "/api/categories/*")
+                        .hasRole("RESPONSABLE_PHARMACIE")
+                        .requestMatchers(HttpMethod.DELETE, "/api/medications/*", "/api/categories/*")
+                        .hasRole("RESPONSABLE_PHARMACIE")
+                        .requestMatchers("/actuator/**").hasRole("RESPONSABLE_PHARMACIE")
                         .anyRequest().denyAll())
                 .oauth2ResourceServer(oauth -> oauth.jwt(jwt -> jwt.jwtAuthenticationConverter(converter)))
                 .build();
@@ -61,11 +79,15 @@ public class SecurityConfig {
             }
 
             List<GrantedAuthority> authorities = new ArrayList<>();
-            if (roles.contains("admin")) {
-                authorities.add(new SimpleGrantedAuthority("ROLE_ADMIN"));
+            if (roles.contains("responsable_pharmacie")) {
+                authorities.add(new SimpleGrantedAuthority("ROLE_RESPONSABLE_PHARMACIE"));
             }
-            if (roles.contains("user")) {
-                authorities.add(new SimpleGrantedAuthority("ROLE_USER"));
+            if (roles.contains("pharmacien")) {
+                authorities.add(new SimpleGrantedAuthority("ROLE_PHARMACIEN"));
+            }
+            // Client Credentials du TP Gateway : uniquement la lecture de démonstration.
+            if (roles.contains("gateway_read") && "gateway".equals(jwt.getClaims().get("azp"))) {
+                authorities.add(new SimpleGrantedAuthority("ROLE_GATEWAY_READ"));
             }
             return authorities;
         });

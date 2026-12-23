@@ -9,7 +9,7 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
 @RestController
-@PreAuthorize("hasAnyRole('ADMIN', 'USER')")
+@PreAuthorize("hasAnyRole('RESPONSABLE_PHARMACIE', 'PHARMACIEN')")
 @RequestMapping("/api/stock-movements")
 public class StockMovementController {
 

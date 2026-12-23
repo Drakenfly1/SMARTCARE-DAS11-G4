@@ -1,8 +1,12 @@
 package com.smartcare.pharmacyservice.config;
 
+import com.smartcare.pharmacyservice.controller.CategoryController;
 import com.smartcare.pharmacyservice.controller.MedicationController;
 import com.smartcare.pharmacyservice.controller.StockController;
+import com.smartcare.pharmacyservice.controller.InstanceController;
 import com.smartcare.pharmacyservice.model.Medication;
+import com.smartcare.pharmacyservice.model.Stock;
+import com.smartcare.pharmacyservice.service.CategoryService;
 import com.smartcare.pharmacyservice.service.MedicationService;
 import com.smartcare.pharmacyservice.service.StockMovementService;
 import com.smartcare.pharmacyservice.service.StockService;
@@ -22,12 +26,13 @@ import java.util.List;
 import java.util.Map;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@WebMvcTest(controllers = {MedicationController.class, StockController.class})
+@WebMvcTest(controllers = {MedicationController.class, StockController.class, CategoryController.class, InstanceController.class})
 @Import(SecurityConfig.class)
 class SecurityConfigTest {
 
@@ -35,31 +40,49 @@ class SecurityConfigTest {
     private static final String MEDICATION = """
             {"name":"Demo","reference":"TEST-001","price":1.0}
             """;
+    private static final String MOVEMENT = """
+            {"quantity":1,"reason":"test","performedBy":"demo"}
+            """;
+    private static final String STOCK = """
+            {"medicationId":"1","quantity":10,"minimumQuantity":2}
+            """;
 
     @Autowired MockMvc mvc;
     @MockitoBean JwtDecoder decoder;
     @MockitoBean MedicationService medications;
     @MockitoBean StockService stocks;
     @MockitoBean StockMovementService movements;
+    @MockitoBean CategoryService categories;
 
     @BeforeEach
     void setup() {
-        when(decoder.decode("admin")).thenReturn(token("admin", "pharmacy-service", "admin"));
-        when(decoder.decode("user")).thenReturn(token("user", "pharmacy-service", "user"));
-        when(decoder.decode("other-admin")).thenReturn(token("other-admin", "patient-service", "admin"));
-        when(decoder.decode("realm-admin")).thenReturn(Jwt.withTokenValue("realm-admin")
+        when(decoder.decode("responsable")).thenReturn(token("responsable", "pharmacy-service", "responsable_pharmacie", "pharmacy-service"));
+        when(decoder.decode("pharmacien")).thenReturn(token("pharmacien", "pharmacy-service", "pharmacien", "pharmacy-service"));
+        when(decoder.decode("gateway")).thenReturn(token("gateway", "pharmacy-service", "gateway_read", "gateway"));
+        when(decoder.decode("wrong-client")).thenReturn(token("wrong-client", "pharmacy-service", "gateway_read", "pharmacy-service"));
+        when(decoder.decode("other-responsable")).thenReturn(token("other-responsable", "patient-service", "responsable_pharmacie", "patient-service"));
+        when(decoder.decode("legacy-admin")).thenReturn(token("legacy-admin", "pharmacy-service", "admin", "pharmacy-service"));
+        when(decoder.decode("legacy-user")).thenReturn(token("legacy-user", "pharmacy-service", "user", "pharmacy-service"));
+        when(decoder.decode("realm-role")).thenReturn(Jwt.withTokenValue("realm-role")
                 .header("alg", "RS256").subject("test")
-                .claim("realm_access", Map.of("roles", List.of("admin"))).build());
+                .claim("realm_access", Map.of("roles", List.of("responsable_pharmacie"))).build());
         when(decoder.decode("malformed")).thenReturn(Jwt.withTokenValue("malformed")
                 .header("alg", "RS256").subject("test")
-                .claim("resource_access", Map.of("pharmacy-service", Map.of("roles", "admin"))).build());
+                .claim("resource_access", Map.of("pharmacy-service", Map.of("roles", "responsable_pharmacie"))).build());
         when(decoder.decode("invalid")).thenThrow(new BadJwtException("invalid token"));
         when(medications.findAll()).thenReturn(List.of());
         when(medications.create(any(Medication.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(stocks.findAll()).thenReturn(List.of());
+        when(stocks.getLowStocks()).thenReturn(List.of());
+        when(stocks.create(any(Stock.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(categories.findAll()).thenReturn(List.of());
+        when(movements.entry(eq("1"), any())).thenReturn(new Stock());
+        when(movements.exit(eq("1"), any())).thenReturn(new Stock());
     }
 
-    private static Jwt token(String value, String client, String role) {
+    private static Jwt token(String value, String client, String role, String azp) {
         return Jwt.withTokenValue(value).header("alg", "RS256").subject("test")
+                .claim("azp", azp)
                 .claim("resource_access", Map.of(client, Map.of("roles", List.of(role)))).build();
     }
 
@@ -72,41 +95,68 @@ class SecurityConfigTest {
     }
 
     @Test
-    void userAndAdminCanRead() throws Exception {
-        mvc.perform(get(MEDICATIONS).header("Authorization", "Bearer user")).andExpect(status().isOk());
-        mvc.perform(get(MEDICATIONS).header("Authorization", "Bearer admin")).andExpect(status().isOk());
+    void pharmacienAndResponsableCanReadAndRecordStockMovements() throws Exception {
+        for (String role : List.of("pharmacien", "responsable")) {
+            mvc.perform(get(MEDICATIONS).header("Authorization", "Bearer " + role)).andExpect(status().isOk());
+            mvc.perform(get("/api/stocks").header("Authorization", "Bearer " + role)).andExpect(status().isOk());
+            mvc.perform(post("/api/stocks/1/entry").header("Authorization", "Bearer " + role)
+                    .contentType(MediaType.APPLICATION_JSON).content(MOVEMENT)).andExpect(status().isOk());
+            mvc.perform(post("/api/stocks/1/exit").header("Authorization", "Bearer " + role)
+                    .contentType(MediaType.APPLICATION_JSON).content(MOVEMENT)).andExpect(status().isOk());
+        }
     }
 
     @Test
-    void adminCanCreate() throws Exception {
-        mvc.perform(post(MEDICATIONS).header("Authorization", "Bearer admin")
-                .contentType(MediaType.APPLICATION_JSON).content(MEDICATION))
-                .andExpect(status().isCreated());
+    void responsableCanManageCatalogAndStockAdministration() throws Exception {
+        mvc.perform(post(MEDICATIONS).header("Authorization", "Bearer responsable")
+                .contentType(MediaType.APPLICATION_JSON).content(MEDICATION)).andExpect(status().isCreated());
+        mvc.perform(get("/api/categories").header("Authorization", "Bearer responsable")).andExpect(status().isOk());
+        mvc.perform(get("/api/stocks/alerts").header("Authorization", "Bearer responsable")).andExpect(status().isOk());
+        mvc.perform(post("/api/stocks").header("Authorization", "Bearer responsable")
+                .contentType(MediaType.APPLICATION_JSON).content(STOCK)).andExpect(status().isCreated());
     }
 
     @Test
-    void userCannotModifyData() throws Exception {
-        mvc.perform(post(MEDICATIONS).header("Authorization", "Bearer user")
-                .contentType(MediaType.APPLICATION_JSON).content(MEDICATION))
+    void pharmacienCannotManageCatalogOrStockAdministration() throws Exception {
+        mvc.perform(post(MEDICATIONS).header("Authorization", "Bearer pharmacien")
+                .contentType(MediaType.APPLICATION_JSON).content(MEDICATION)).andExpect(status().isForbidden());
+        mvc.perform(put(MEDICATIONS + "/1").header("Authorization", "Bearer pharmacien")
+                .contentType(MediaType.APPLICATION_JSON).content(MEDICATION)).andExpect(status().isForbidden());
+        mvc.perform(delete(MEDICATIONS + "/1").header("Authorization", "Bearer pharmacien"))
                 .andExpect(status().isForbidden());
-        mvc.perform(put(MEDICATIONS + "/1").header("Authorization", "Bearer user")
-                .contentType(MediaType.APPLICATION_JSON).content(MEDICATION))
-                .andExpect(status().isForbidden());
-        mvc.perform(delete(MEDICATIONS + "/1").header("Authorization", "Bearer user"))
-                .andExpect(status().isForbidden());
-        mvc.perform(post("/api/stocks/1/entry").header("Authorization", "Bearer user")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"quantity\":1,\"reason\":\"test\",\"performedBy\":\"test\"}"))
-                .andExpect(status().isForbidden());
-        verifyNoInteractions(medications, stocks, movements);
+        mvc.perform(get("/api/categories").header("Authorization", "Bearer pharmacien")).andExpect(status().isForbidden());
+        mvc.perform(get("/api/stocks/alerts").header("Authorization", "Bearer pharmacien")).andExpect(status().isForbidden());
+        mvc.perform(post("/api/stocks").header("Authorization", "Bearer pharmacien")
+                .contentType(MediaType.APPLICATION_JSON).content(STOCK)).andExpect(status().isForbidden());
+        verifyNoInteractions(medications, stocks, movements, categories);
     }
 
     @Test
-    void foreignRealmAndMalformedRolesDoNotGrantAccess() throws Exception {
-        for (String token : List.of("other-admin", "realm-admin", "malformed")) {
+    void gatewayTechnicalRoleHasOnlyNarrowReadAccess() throws Exception {
+        mvc.perform(get(MEDICATIONS).header("Authorization", "Bearer gateway")).andExpect(status().isOk());
+        mvc.perform(get(MEDICATIONS + "/instance").header("Authorization", "Bearer gateway")).andExpect(status().isOk());
+        mvc.perform(get("/api/stocks").header("Authorization", "Bearer gateway")).andExpect(status().isForbidden());
+        mvc.perform(post("/api/stocks/1/entry").header("Authorization", "Bearer gateway")
+                .contentType(MediaType.APPLICATION_JSON).content(MOVEMENT)).andExpect(status().isForbidden());
+        mvc.perform(post(MEDICATIONS).header("Authorization", "Bearer gateway")
+                .contentType(MediaType.APPLICATION_JSON).content(MEDICATION)).andExpect(status().isForbidden());
+        verifyNoInteractions(stocks, movements, categories);
+    }
+
+    @Test
+    void foreignRealmLegacyAndMalformedRolesDoNotGrantAccess() throws Exception {
+        for (String token : List.of("wrong-client", "other-responsable", "realm-role", "malformed", "legacy-admin", "legacy-user")) {
             mvc.perform(get(MEDICATIONS).header("Authorization", "Bearer " + token))
                     .andExpect(status().isForbidden());
         }
         verifyNoInteractions(medications);
+    }
+
+    @Test
+    void unimplementedDispensationRoutesAreNotAutomaticallyAuthorized() throws Exception {
+        mvc.perform(post("/api/dispensations").header("Authorization", "Bearer pharmacien"))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/api/dispensations").header("Authorization", "Bearer responsable"))
+                .andExpect(status().isForbidden());
     }
 }

@@ -12,7 +12,7 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
 @RestController
-@PreAuthorize("hasRole('ADMIN')")
+@PreAuthorize("hasRole('RESPONSABLE_PHARMACIE')")
 @RequestMapping("/api/medications")
 public class MedicationController {
 
@@ -30,13 +30,13 @@ public class MedicationController {
                 .body(service.create(medication));
     }
 
-    @PreAuthorize("hasAnyRole('ADMIN', 'USER')")
+    @PreAuthorize("hasAnyRole('RESPONSABLE_PHARMACIE', 'PHARMACIEN', 'GATEWAY_READ')")
     @GetMapping
     public List<Medication> getAll() {
         return service.findAll();
     }
 
-    @PreAuthorize("hasAnyRole('ADMIN', 'USER')")
+    @PreAuthorize("hasAnyRole('RESPONSABLE_PHARMACIE', 'PHARMACIEN')")
     @GetMapping("/{id}")
     public Medication getById(@PathVariable String id) {
         return service.findById(id);

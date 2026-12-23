@@ -18,7 +18,7 @@ import java.util.List;
 
 
 @RestController
-@PreAuthorize("hasRole('ADMIN')")
+@PreAuthorize("hasRole('RESPONSABLE_PHARMACIE')")
 @RequestMapping("/api/stocks")
 @Validated
 public class StockController {
@@ -42,25 +42,25 @@ public class StockController {
                 .body(service.create(stock));
     }
 
-    @PreAuthorize("hasAnyRole('ADMIN', 'USER')")
+    @PreAuthorize("hasAnyRole('RESPONSABLE_PHARMACIE', 'PHARMACIEN')")
     @GetMapping
     public List<Stock> getAll() {
         return service.findAll();
     }
 
-    @PreAuthorize("hasAnyRole('ADMIN', 'USER')")
     @GetMapping("/alerts")
     public List<Stock> getAlerts() {
         return service.getLowStocks();
     }
 
-    @PreAuthorize("hasAnyRole('ADMIN', 'USER')")
+    @PreAuthorize("hasAnyRole('RESPONSABLE_PHARMACIE', 'PHARMACIEN')")
     @GetMapping("/{id}")
     public Stock getById(@PathVariable String id) {
         return service.findById(id);
     }
 
 
+    @PreAuthorize("hasAnyRole('RESPONSABLE_PHARMACIE', 'PHARMACIEN')")
     @PostMapping("/{id}/entry")
     public Stock entry(
             @PathVariable String id,
@@ -69,6 +69,7 @@ public class StockController {
         return movementService.entry(id, request);
     }
 
+    @PreAuthorize("hasAnyRole('RESPONSABLE_PHARMACIE', 'PHARMACIEN')")
     @PostMapping("/{id}/exit")
     public Stock exit(
             @PathVariable String id,
