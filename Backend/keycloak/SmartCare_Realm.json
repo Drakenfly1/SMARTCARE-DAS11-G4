@@ -1,0 +1,133 @@
+{
+  "realm": "SmartCare_Realm",
+  "displayName": "SmartCare",
+  "enabled": true,
+  "sslRequired": "external",
+  "registrationAllowed": false,
+  "accessTokenLifespan": 300,
+  "clients": [
+    {
+      "clientId": "gateway",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "bearerOnly": false,
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "fullScopeAllowed": false,
+      "defaultClientScopes": [
+        "basic",
+        "roles",
+        "profile",
+        "email"
+      ],
+      "protocolMappers": [
+        {
+          "name": "pharmacy-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "pharmacy-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "pharmacy-service",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "bearerOnly": false,
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": true,
+      "serviceAccountsEnabled": false,
+      "fullScopeAllowed": false,
+      "defaultClientScopes": [
+        "basic",
+        "roles",
+        "profile",
+        "email"
+      ],
+      "protocolMappers": [
+        {
+          "name": "pharmacy-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "pharmacy-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        }
+      ]
+    }
+  ],
+  "roles": {
+    "client": {
+      "pharmacy-service": [
+        {
+          "name": "admin",
+          "description": "Gestion de la pharmacie (lecture et écriture)"
+        },
+        {
+          "name": "user",
+          "description": "Consultation de la pharmacie"
+        }
+      ]
+    }
+  },
+  "clientScopeMappings": {
+    "pharmacy-service": [
+      {
+        "client": "gateway",
+        "roles": [
+          "user"
+        ]
+      },
+      {
+        "client": "pharmacy-service",
+        "roles": [
+          "user",
+          "admin"
+        ]
+      }
+    ]
+  },
+  "users": [
+    {
+      "username": "ahmed",
+      "enabled": true,
+      "email": "ahmed@example.invalid",
+      "emailVerified": true,
+      "firstName": "Ahmed",
+      "lastName": "Admin",
+      "clientRoles": {
+        "pharmacy-service": [
+          "admin"
+        ]
+      }
+    },
+    {
+      "username": "amine",
+      "enabled": true,
+      "email": "amine@example.invalid",
+      "emailVerified": true,
+      "firstName": "Amine",
+      "lastName": "User",
+      "clientRoles": {
+        "pharmacy-service": [
+          "user"
+        ]
+      }
+    }
+  ]
+}

@@ -33,3 +33,20 @@ microserv4-pharmacyService
 - API REST documentée
 - Base de données configurée
 - Tests des endpoints
+
+## Sécurité Keycloak (atelier AWD)
+
+Le microservice est un OAuth2 Resource Server. L'issuer par défaut est
+`http://localhost:9090/realms/SmartCare_Realm` (variable `KEYCLOAK_ISSUER_URI`),
+l'audience exigée est `pharmacy-service`. Les rôles client `admin` et `user`
+sont extraits de `resource_access.pharmacy-service.roles`. Les annotations
+`@PreAuthorize` complètent la chaîne de filtres HTTP.
+
+- GET/HEAD : admin et user.
+- POST/PUT/PATCH/DELETE : admin uniquement (y compris entrées/sorties de stock).
+- Sans JWT valide : HTTP 401. Rôle insuffisant : HTTP 403.
+- GET /actuator/health et /actuator/info restent publics.
+
+Port : 8074 par défaut (variable `PHARMACY_PORT`). Démarrage : `mvn spring-boot:run`,
+tests : `mvn test`. Voir [le guide complet Keycloak](../../keycloak/README.md)
+pour le realm, les deux clients et les tests Postman direct/via Gateway.
