@@ -1,45 +1,39 @@
-# SmartCare Backend — branche Pharmacy
+# SmartCare Backend — Pharmacy Service
 
-Structure alignée sur la branche `microserv2-appointmentService` (Docker Compose, Dockerfiles, Keycloak, Config Server et wrappers Maven). Les sources des autres microservices, les routes du Gateway et les autorisations de Pharmacy restent inchangées.
-
-## Arborescence
+Architecture alignée sur la branche `microserv2-appointmentService` : Docker Compose, Eureka, Gateway, Keycloak, Spring Cloud Config, RabbitMQ, OpenFeign, Spring Cloud Bus. Les sources des autres microservices, les routes du Gateway et les rôles de Pharmacy sont conservés.
 
 ```text
 Backend/
 ├── docker-compose.yml
 ├── .env.example
 ├── config-server/
+│   └── config/               # configuration externe de Pharmacy
 ├── eureka-server/
 ├── gateway/
 ├── keycloak/
-│   ├── import/                 # export local privé, pas de JSON versionné
+│   ├── import/               # exports privés ignorés par Git
+│   ├── templates/SmartCare_Realm.json
 │   └── themes/smartcare/
 └── microservices/
-    ├── appointment-service/    # conservé
-    ├── e-prescription-service/ # conservé
-    ├── patient-service/        # conservé
-    ├── pharmacy-service/
-    │   ├── Dockerfile
-    │   ├── pom.xml
-    │   ├── mvnw / mvnw.cmd
-    │   └── src/
-    └── smart-service/          # conservé
+    ├── appointment-service/
+    ├── e-prescription-service/
+    ├── patient-service/
+    ├── pharmacy-service/     # client Config, Feign, AMQP, Bus
+    └── smart-service/
 ```
 
-## 1. Lancement avec Docker Compose (développement local)
+## 1. Corriger le lancement Maven sous Windows
 
-Prérequis : Docker Desktop avec Compose v2, Java 17 et accès aux registres Maven/NPM/Docker. Arrêter les applications locales qui emploient les mêmes ports. Les volumes Docker sont séparés de la base MongoDB locale : les données existantes ne sont pas migrées automatiquement.
-
-Depuis `Backend` :
+Le script Eureka `mvnw.cmd` a été réparé : la première ligne doit commencer par `<#`, pas `< #`. Les wrappers des quatre modules ciblent Maven **3.9.16**, version stable. Depuis Backend :
 
 ```powershell
-Copy-Item .env.example .env
-notepad .env
+git pull --ff-only origin microserv4-pharmacyService
+Push-Location eureka-server
+.\mvnw.cmd -v
+Pop-Location
 ```
 
-Remplacer les deux mots de passe d'exemple par des mots de passe locaux. Déposer un export privé de votre realm de test `SmartCare_Realm` dans `keycloak/import/` (voir [instructions](keycloak/import/README.md)). Sans export, il faut créer les clients, les rôles, les utilisateurs de test et les mappers d'audience dans la console Keycloak avant de s'authentifier. Aucun utilisateur ni secret d'un autre service n'est importé depuis Git.
-
-Construire les jars comme sur la branche Appointment. Avec PowerShell, depuis `Backend` :
+Si tu as déjà Maven installé, `mvn -v` est également valable. Java 17 recommandé. Ensuite construire les jars :
 
 ```powershell
 foreach ($module in @('eureka-server', 'gateway', 'config-server', 'microservices/pharmacy-service')) {
@@ -53,68 +47,91 @@ foreach ($module in @('eureka-server', 'gateway', 'config-server', 'microservice
 }
 ```
 
-Les tests sont à lancer séparément avec `mvnw.cmd test` ; les Dockerfiles copient les jars construits par Maven.
+Lancer les tests séparément dans Pharmacy : `.\mvnw.cmd test`. L'option -DskipTests ne valide pas les tests.
+
+## 2. Préparer Keycloak et RabbitMQ
+
+Docker Desktop et le moteur Docker doivent être démarrés. Arrêter les processus locaux qui utilisent les mêmes ports que Compose avant de lancer toute la stack. Les volumes Docker ne sont pas la base MongoDB locale.
+
+Depuis Backend, créer .env si absent et remplacer les deux mots de passe d'exemple :
 
 ```powershell
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
+notepad .env
+if (!(Test-Path .\keycloak\import\SmartCare_Realm.json)) {
+    Copy-Item .\keycloak\templates\SmartCare_Realm.json .\keycloak\import\SmartCare_Realm.json
+}
 docker compose config --quiet
 docker compose up --build -d
 docker compose ps
 ```
 
-## 2. Services et ports
+Le template Keycloak est un realm de **démonstration neuf**, sans mot de passe et sans secret de client, inspiré d'Appointment. Si ton realm existe déjà, ne le supprime pas ; complète les rôles et mappers manquants. Voir [import Keycloak](keycloak/import/README.md). Dans Keycloak, définir des mots de passe non temporaires pour Ahmed, Amine et Sara, et récupérer le secret du client Pharmacy dans Credentials. En plus des rôles client existants, Ahmed et Amine doivent avoir le realm role **PHARMACIEN** pour appeler l'ePrescription sécurisé. 
 
-| Service | Port hôte | Port conteneur | État dans cette branche |
-|---|---:|---:|---|
-| MongoDB 8.0 | 27018 | 27017 | Replica set mono-nœud pour les transactions |
-| Keycloak | 9090 | 9090 | Realm local à importer/configurer |
-| Eureka | 8761 | 8761 | Découverte |
-| Config Server | 8888 | 8888 | Serveur prêt à configurer, client Pharmacy non raccordé |
-| Pharmacy Service | 8001 | 8074 | API métier |
-| Gateway | 8000 | 8080 | Routes dynamiques et sécurité JWT existantes |
-| Frontend | 4200 | 80 | Interface Angular via Nginx |
-| RabbitMQ (profil messaging) | 5673 / 15673 | 5672 / 15672 | Infrastructure optionnelle, pas de producteur/consommateur Pharmacy |
+| Composant | Hôte | Conteneur |
+|---|---:|---:|
+| Eureka | 8761 | 8761 |
+| API Gateway | 8000 | 8080 |
+| Pharmacy Service | 8001 | 8074 |
+| Config Server | 8888 | 8888 |
+| Keycloak | 9090 | 9090 |
+| MongoDB | 27018 | 27017 |
+| RabbitMQ AMQP | 5673 | 5672 |
+| RabbitMQ Management | 15673 | 15672 |
+| Frontend Angular | 4200 | 80 |
 
-Le réseau Docker utilise les noms des services : `mongo`, `keycloak`, `eureka-server`, `gateway`. Le JWT reste émis par `http://localhost:9090/realms/SmartCare_Realm` ; les clés de signature sont lues à l'adresse interne `http://keycloak:9090/realms/SmartCare_Realm/protocol/openid-connect/certs`.
+La stack locale est exposée seulement sur localhost. MongoDB est en replica set mono-nœud pour permettre les transactions (base de démonstration, sans authentification). Ne jamais utiliser cette configuration telle quelle en production. Les volumes persistent : ne pas exécuter `docker compose down -v` si les données doivent être conservées.
 
-Les ports hôte sont liés à la boucle locale. La configuration est réservée aux ateliers de développement, **pas à un déploiement en production**. La base MongoDB est une base de démonstration sans authentification dans ce réseau isolé ; les volumes persistent après `docker compose down`. Ne pas utiliser `down -v` si vous souhaitez conserver ces données.
+## 3. Config Server et Config Client
 
-Vérifications à réaliser après démarrage (attendre l'enregistrement dans Eureka) :
+La configuration de Pharmacy est externalisée dans `config-server/config/pharmacy-service.properties` et `pharmacy-service-docker.properties`. La stack Compose monte ce dossier en lecture seule côté serveur : il est modifiable sur l'hôte. Client : `spring-cloud-starter-config`, `spring.config.import` et `spring.application.name=pharmacy-service`.
 
-- http://localhost:8761 : Eureka, Gateway et Pharmacy en statut UP.
-- http://localhost:8888/actuator/health : santé du Config Server.
-- http://localhost:8888/pharmacy-service/default : configuration native servie.
-- http://localhost:8000/api/medications : 401 sans jeton, 200 avec un jeton autorisé.
-- http://localhost:4200/pharmacy : interface Angular.
-- Pour préparer RabbitMQ : `docker compose --profile messaging up -d rabbitmq`.
+- Mode native (par défaut) : Config Server lit les fichiers locaux. Vérifier http://localhost:8888/pharmacy-service/default ou http://localhost:8888/pharmacy-service/docker.
+- Mode Git (comme Appointment) : définir `CONFIG_SERVER_PROFILE=git` dans .env, puis recréer Config Server. Par défaut, il lit le dépôt SmartCare, branche microserv4-pharmacyService, sous Backend/config-server/config. Pour un autre dépôt autorisé, définir CONFIG_GIT_URI et CONFIG_GIT_LABEL. Il faut pousser les changements de configuration Git pour qu'ils soient servis.
+- En IntelliJ, le Config Client est optionnel et garde ses valeurs locales si le serveur est indisponible. Compose exige le Config Server en bonne santé avant de démarrer Pharmacy.
+- Ne jamais mettre de secrets réels dans le dépôt. Les identifiants RabbitMQ et les adresses de l'infrastructure sont fournis par variables d'environnement.
 
-Les ports et le lancement IntelliJ déjà utilisés restent possibles ; aucune modification du `pom.xml` ni du fichier `application.properties` de Pharmacy n'a été faite.
+### Refresh / Spring Cloud Bus
 
-## 3. Comparaison avec Appointment
+1. Connecté en tant que responsable, Postman : GET `http://localhost:8000/api/stocks/settings` avec le JWT. Le champ notificationPrefix vaut SmartCare Pharmacy.
+2. En mode native, modifier uniquement `smartcare.notification.prefix` dans `config-server/config/pharmacy-service.properties`. En mode Git, modifier puis pousser le fichier dans le dépôt de configuration.
+3. Vérifier la nouvelle valeur sur le Config Server : `GET http://localhost:8888/pharmacy-service/docker`.
+4. Pour une seule instance, POST `http://localhost:8001/actuator/refresh` avec JWT responsable. Pour la diffusion par RabbitMQ/Bus : POST `http://localhost:8001/actuator/busrefresh` avec JWT responsable et broker opérationnel. Ne pas passer par le Gateway pour ces endpoints Actuator.
+5. Relancer GET /api/stocks/settings. Le bean NotificationSettings utilise @RefreshScope. Aucun redémarrage ne devrait être nécessaire pour ce préfixe ; les tests de runtime restent à réaliser.
 
-| Élément | Appointment (référence) | Pharmacy (après alignement structurel) |
-|---|---|---|
-| Java 17, Spring Boot / Spring Cloud | 3.5.6 / 2025.0.0 | 3.5.16 / 2025.0.3 (versions conservées) |
-| Maven Wrapper, Dockerfiles et Compose | Présents | Ajoutés ou conservés |
-| MongoDB et Spring Data | Rendez-vous et médecins | Médicaments, catégories, stocks et mouvements |
-| Eureka, Gateway et Actuator | Présents | Présents |
-| OAuth2 Resource Server / Keycloak | Rôles admin/user/doctor | Rôles pharmacien/responsable_pharmacie, audience vérifiée |
-| OpenFeign | Appel à patient-service, transfert Bearer | Absent |
-| Gestion des erreurs Feign | RestControllerAdvice, 404/502/503 | Exceptions métier locales ; pas de client distant |
-| RabbitMQ | Producteur vers appointmentQueue | Broker optionnel uniquement ; aucun code AMQP |
-| Config Server | Dépôt Git distant smartcare-config | Module ajouté, profil native par défaut (Git configurable) |
-| Config Client | spring-cloud-starter-config, spring.config.import | Non raccordé |
-| Spring Cloud Bus / RefreshScope | Présents | Absents |
-| Tests automatisés | Test de démarrage Spring | 7 tests de sécurité MVC ciblés (présents dans le code, non relancés ici) |
-| Docker Hub / déploiement distant | Documentés dans la branche Appointment | Images locales définies, pas de publication ni de test distant attesté |
+Les endpoints sensibles de type env ne sont pas exposés et les endpoints refresh et busrefresh sont réservés au responsable.
 
-Le dépôt de configuration de la branche Appointment ne contient actuellement aucun fichier `pharmacy-service.properties`. Le Config Server de cette branche démarre donc en mode native à partir d'une configuration de Pharmacy fournie dans le classpath, sans dépendance au dépôt personnel d'un coéquipier. Pour utiliser ultérieurement un dépôt de configuration Git autorisé : activer le profil `git` avec `CONFIG_SERVER_PROFILE=git` et renseigner `CONFIG_GIT_URI` et éventuellement `CONFIG_GIT_LABEL`. Ne pas y stocker de secrets. Le client reste à ajouter lors du prochain atelier.
+## 4. RabbitMQ
 
-## 4. Travaux suivants
+RabbitMQ est maintenant démarré avec Compose. Aller sur http://localhost:15673 avec les identifiants définis dans .env.
 
-1. Tester le lancement Docker et les routes sécurisées, puis les mouvements de stock avec MongoDB en replica set.
-2. Raccorder Pharmacy au Config Server, avec configuration locale de secours et exposition minimale des endpoints Actuator.
-3. Intégrer OpenFeign vers ePrescription pour la vérification de prescription, après stabilisation du contrat d'API.
-4. Ajouter des événements RabbitMQ pertinents (ex. stock faible / délivrance) et les consommateurs associés.
-5. Ajouter Spring Cloud Bus et la mise à jour de propriétés non sensibles sans redémarrage.
+- Exchange topic durable : `smartcare.events` (même exchange que ePrescription).
+- Queue durable : `pharmacy.stock.events`, binding `pharmacy.stock.#`.
+- `pharmacy.stock.created` après création de stock.
+- `pharmacy.stock.movement` après entrée/sortie, ou `pharmacy.stock.low` après sortie lorsque le seuil est atteint.
+- Le contenu JSON inclut l'événement et le préfixe de notification, sans données de patient.
+- Pour vérifier sans faire une entrée/sortie, créer un médicament de test puis initialiser son stock. Vérifier que la queue contient un message et consulter son contenu (Get messages, requeue pour ne pas le supprimer).
 
-Le présent alignement ne constitue pas une validation d'exécution des conteneurs : les builds Maven et les tests de bout en bout doivent encore être exécutés.
+Les mouvements sont publiés après commit MongoDB, mais l'envoi AMQP est best effort : une panne du broker est journalisée et ne provoque pas un faux échec métier. Un outbox persistant et des confirmations/reprises restent nécessaires pour une livraison garantie. Pas de faux événement `pharmacy.prescription.dispensed` : ce flux est réservé à la future délivrance métier réelle.
+
+En mode IntelliJ, RabbitMQ est désactivé par défaut pour ne pas bloquer l'usage local existant. Démarrer RabbitMQ (ex. `docker compose up -d rabbitmq`) et définir dans la Run Configuration Pharmacy :
+`RABBITMQ_ENABLED=true; RABBITMQ_HOST=localhost; RABBITMQ_PORT=5673; RABBITMQ_USER=smartcare; RABBITMQ_PASSWORD=<mot de passe local>`. Si un RabbitMQ local utilise déjà 5672, adapter le port.
+
+## 5. OpenFeign vers ePrescription
+
+Le contrat de la branche microserv3-ePrescriptionService est réellement `GET /api/prescriptions/{id}` (UUID). Le client `PrescriptionClient` utilise le nom Eureka `e-prescription-service` avec timeout et transfert Bearer limité à ce client.
+
+Endpoint Pharmacy (responsable ou pharmacien uniquement) :
+
+```http
+GET http://localhost:8000/api/dispensations/prescriptions/{uuid}/verification
+Authorization: Bearer <JWT>
+```
+
+La réponse contient uniquement prescriptionId, reference, status, validUntil et issuedAndNotExpired. Le booléen vérifie uniquement le statut ISSUED et la date, pas la légitimité d'une délivrance, le stock ou la posologie. La vérification ne modifie aucune ordonnance. 404 si absente, 403 si ePrescription refuse le jeton, 503 si le service est indisponible ; un fallback Gateway peut présenter l'erreur de service.
+
+**Tester avec les deux services dans le même environnement réseau.** Les sources ePrescription n'ont pas été copiées sur Pharmacy. Lancer ePrescription depuis sa branche dans un dossier/worktree distinct, avec son profil sécurisé et sa base (profil h2 possible pour le test) ; remplacer son issuer par `http://localhost:9090/realms/SmartCare_Realm`. Vérifier qu'il est enregistré sur le même Eureka. Les tokens Pharmacy doivent porter le realm role PHARMACIEN, car ePrescription contrôle les rôles de realm. Ne pas désactiver la sécurité pour faire réussir le test. Pour un test isolé sans Eureka, définir EPRESCRIPTION_URL vers une instance autorisée et joignable.
+
+## 6. Limites et validation
+
+Les fichiers et le code sont préparés. Il reste à exécuter les tests Maven, le Docker Compose réel, l'import Keycloak et les scénarios Postman sur la machine locale. Aucun autre microservice ou autre branche n'a été modifié. Les images Docker Hub ne sont pas publiées. La délivrance métier et l'outbox sont des développements futurs.

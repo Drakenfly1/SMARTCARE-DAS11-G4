@@ -49,7 +49,19 @@ services:
     image: smartcare-config:local
     ports:
       - "127.0.0.1:8888:8888"
-    # Available for the Config Client workshop; Pharmacy still uses its local properties.
+    environment:
+      CONFIG_SERVER_PROFILE: ${CONFIG_SERVER_PROFILE:-native}
+      CONFIG_SEARCH_LOCATIONS: file:/config/
+      CONFIG_GIT_URI: ${CONFIG_GIT_URI:-https://github.com/Drakenfly1/SMARTCARE-DAS11-G4.git}
+      CONFIG_GIT_LABEL: ${CONFIG_GIT_LABEL:-microserv4-pharmacyService}
+    volumes:
+      - ./config-server/config:/config:ro
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://localhost:8888/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 20s
 
   pharmacy-service:
     build: ./microservices/pharmacy-service
@@ -59,12 +71,23 @@ services:
     depends_on:
       mongo:
         condition: service_healthy
+      config-server:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
       eureka-server:
         condition: service_started
       keycloak:
         condition: service_started
     environment:
       PHARMACY_PORT: "8074"
+      SPRING_PROFILES_ACTIVE: docker
+      SPRING_CONFIG_IMPORT: configserver:http://config-server:8888
+      RABBITMQ_ENABLED: "true"
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: "5672"
+      RABBITMQ_USER: ${RABBITMQ_USER:-smartcare}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD in Backend/.env}
       MONGODB_URI: mongodb://mongo:27017/pharmacy_db?replicaSet=rs0
       EUREKA_URL: http://eureka-server:8761/eureka/
       EUREKA_INSTANCE_PREFER_IP_ADDRESS: "true"
@@ -105,9 +128,8 @@ services:
       keycloak:
         condition: service_started
 
-  # Infrastructure only; start with --profile messaging when implementing AMQP/Bus.
+  # Messaging and Spring Cloud Bus for Pharmacy.
   rabbitmq:
-    profiles: ["messaging"]
     image: rabbitmq:3-management
     environment:
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-smartcare}

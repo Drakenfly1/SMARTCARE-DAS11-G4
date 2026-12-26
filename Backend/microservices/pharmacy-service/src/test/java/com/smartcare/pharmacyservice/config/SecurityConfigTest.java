@@ -4,6 +4,12 @@ import com.smartcare.pharmacyservice.controller.CategoryController;
 import com.smartcare.pharmacyservice.controller.MedicationController;
 import com.smartcare.pharmacyservice.controller.StockController;
 import com.smartcare.pharmacyservice.controller.InstanceController;
+import com.smartcare.pharmacyservice.controller.PrescriptionVerificationController;
+import com.smartcare.pharmacyservice.controller.PharmacySettingsController;
+import com.smartcare.pharmacyservice.service.PrescriptionVerificationService;
+import com.smartcare.pharmacyservice.dto.PrescriptionVerification;
+import java.util.UUID;
+import java.time.LocalDate;
 import com.smartcare.pharmacyservice.model.Medication;
 import com.smartcare.pharmacyservice.model.Stock;
 import com.smartcare.pharmacyservice.service.CategoryService;
@@ -32,7 +38,9 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@WebMvcTest(controllers = {MedicationController.class, StockController.class, CategoryController.class, InstanceController.class})
+@WebMvcTest(controllers = {MedicationController.class, StockController.class, CategoryController.class, InstanceController.class,
+        PrescriptionVerificationController.class, PharmacySettingsController.class},
+        properties = {"spring.cloud.config.enabled=false", "spring.cloud.bus.enabled=false"})
 @Import(SecurityConfig.class)
 class SecurityConfigTest {
 
@@ -53,6 +61,8 @@ class SecurityConfigTest {
     @MockitoBean StockService stocks;
     @MockitoBean StockMovementService movements;
     @MockitoBean CategoryService categories;
+    @MockitoBean PrescriptionVerificationService verification;
+    @MockitoBean NotificationSettings notificationSettings;
 
     @BeforeEach
     void setup() {
@@ -150,6 +160,27 @@ class SecurityConfigTest {
                     .andExpect(status().isForbidden());
         }
         verifyNoInteractions(medications);
+    }
+
+    @Test
+    void verificationAllowsOnlyPharmacyBusinessRoles() throws Exception {
+        UUID id = UUID.randomUUID();
+        String url = "/api/dispensations/prescriptions/" + id + "/verification";
+        when(verification.verify(id)).thenReturn(new PrescriptionVerification(
+                id, "RX-TEST", "ISSUED", LocalDate.now().plusDays(1), true));
+        mvc.perform(get(url)).andExpect(status().isUnauthorized());
+        mvc.perform(get(url).header("Authorization", "Bearer gateway")).andExpect(status().isForbidden());
+        mvc.perform(get(url).header("Authorization", "Bearer pharmacien")).andExpect(status().isOk());
+        mvc.perform(get(url).header("Authorization", "Bearer responsable")).andExpect(status().isOk());
+    }
+
+    @Test
+    void configPreviewIsManagerOnly() throws Exception {
+        when(notificationSettings.getPrefix()).thenReturn("Test");
+        mvc.perform(get("/api/stocks/settings").header("Authorization", "Bearer pharmacien"))
+                .andExpect(status().isForbidden());
+        mvc.perform(get("/api/stocks/settings").header("Authorization", "Bearer responsable"))
+                .andExpect(status().isOk());
     }
 
     @Test

@@ -1,6 +1,8 @@
 package com.smartcare.pharmacyservice.service;
 
 import com.smartcare.pharmacyservice.model.Stock;
+import com.smartcare.pharmacyservice.messaging.StockEvent;
+import org.springframework.context.ApplicationEventPublisher;
 import com.smartcare.pharmacyservice.repository.StockRepository;
 import com.smartcare.pharmacyservice.repository.MedicationRepository;
 import org.springframework.data.mongodb.core.MongoTemplate;
@@ -22,14 +24,17 @@ public class StockService {
     private final StockRepository stockRepository;
     private final MedicationRepository medicationRepository;
     private final MongoTemplate mongoTemplate;
+    private final ApplicationEventPublisher events;
 
     public StockService(
             StockRepository stockRepository,
             MedicationRepository medicationRepository,
-            MongoTemplate mongoTemplate) {
+            MongoTemplate mongoTemplate,
+            ApplicationEventPublisher events) {
         this.stockRepository = stockRepository;
         this.medicationRepository = medicationRepository;
         this.mongoTemplate = mongoTemplate;
+        this.events = events;
     }
 
     public Stock create(Stock stock) {
@@ -46,7 +51,9 @@ public class StockService {
         stock.setId(null);
         stock.setQuantity(0);
         stock.setLastUpdated(LocalDateTime.now());
-        return stockRepository.save(stock);
+        Stock saved = stockRepository.save(stock);
+        events.publishEvent(StockEvent.of("CREATED", saved));
+        return saved;
     }
 
     public List<Stock> findAll() {

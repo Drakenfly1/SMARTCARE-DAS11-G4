@@ -2,6 +2,8 @@ package com.smartcare.pharmacyservice.service;
 
 import com.smartcare.pharmacyservice.dto.StockMovementRequest;
 import com.smartcare.pharmacyservice.model.Stock;
+import com.smartcare.pharmacyservice.messaging.StockEvent;
+import org.springframework.context.ApplicationEventPublisher;
 import com.smartcare.pharmacyservice.model.StockMovement;
 import com.smartcare.pharmacyservice.repository.StockMovementRepository;
 import org.springframework.stereotype.Service;
@@ -15,12 +17,15 @@ public class StockMovementService {
 
     private final StockMovementRepository repository;
     private final StockService stockService;
+    private final ApplicationEventPublisher events;
 
     public StockMovementService(
             StockMovementRepository repository,
-            StockService stockService) {
+            StockService stockService,
+            ApplicationEventPublisher events) {
         this.repository = repository;
         this.stockService = stockService;
+        this.events = events;
     }
 
     @Transactional
@@ -32,6 +37,7 @@ public class StockMovementService {
         );
 
         saveMovement(stock, "ENTRY", request);
+        events.publishEvent(StockEvent.of("ENTRY", stock));
 
         return stock;
     }
@@ -45,6 +51,7 @@ public class StockMovementService {
         );
 
         saveMovement(stock, "EXIT", request);
+        events.publishEvent(StockEvent.of("EXIT", stock));
 
         return stock;
     }
