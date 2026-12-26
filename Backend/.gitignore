@@ -1,0 +1,7 @@
+# Local credentials and realm exports
+.env
+keycloak/import/*.json
+# IDE and Maven artifacts
+**/.idea/
+**/target/
+**/*.iml

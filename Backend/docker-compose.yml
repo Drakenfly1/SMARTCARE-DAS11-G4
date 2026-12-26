@@ -1,0 +1,129 @@
+# Local development stack — Pharmacy branch.
+# Build the Java jars first (see Backend/README.md).
+services:
+  mongo:
+    image: mongo:8.0
+    command: ["mongod", "--replSet", "rs0", "--bind_ip_all"]
+    ports:
+      - "127.0.0.1:27018:27017"
+    volumes:
+      - pharmacy_mongo_data:/data/db
+    healthcheck:
+      # A single-node replica set is needed for the existing Mongo transactions.
+      test:
+        - CMD
+        - mongosh
+        - --quiet
+        - --eval
+        - >-
+          try { rs.status(); }
+          catch (e) { if (e.code === 94) { rs.initiate({_id:"rs0",members:[{_id:0,host:"mongo:27017"}]}); } else { throw e; } }
+          if (!db.hello().isWritablePrimary) { quit(1); }
+      interval: 5s
+      timeout: 10s
+      retries: 30
+      start_period: 10s
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.3
+    command: ["start-dev", "--http-port=9090", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USERNAME:-admin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?Set KEYCLOAK_ADMIN_PASSWORD in Backend/.env}
+      KC_HOSTNAME: http://localhost:9090
+    ports:
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - ./keycloak/import:/opt/keycloak/data/import:ro
+      - ./keycloak/themes:/opt/keycloak/themes:ro
+      - pharmacy_keycloak_data:/opt/keycloak/data
+
+  eureka-server:
+    build: ./eureka-server
+    image: smartcare-eureka:local
+    ports:
+      - "127.0.0.1:8761:8761"
+
+  config-server:
+    build: ./config-server
+    image: smartcare-config:local
+    ports:
+      - "127.0.0.1:8888:8888"
+    # Available for the Config Client workshop; Pharmacy still uses its local properties.
+
+  pharmacy-service:
+    build: ./microservices/pharmacy-service
+    image: smartcare-pharmacy:local
+    ports:
+      - "127.0.0.1:8001:8074"
+    depends_on:
+      mongo:
+        condition: service_healthy
+      eureka-server:
+        condition: service_started
+      keycloak:
+        condition: service_started
+    environment:
+      PHARMACY_PORT: "8074"
+      MONGODB_URI: mongodb://mongo:27017/pharmacy_db?replicaSet=rs0
+      EUREKA_URL: http://eureka-server:8761/eureka/
+      EUREKA_INSTANCE_PREFER_IP_ADDRESS: "true"
+      KEYCLOAK_ISSUER_URI: http://localhost:9090/realms/SmartCare_Realm
+      KEYCLOAK_JWK_SET_URI: http://keycloak:9090/realms/SmartCare_Realm/protocol/openid-connect/certs
+
+  gateway:
+    build: ./gateway
+    image: smartcare-gateway:local
+    ports:
+      - "127.0.0.1:8000:8080"
+    depends_on:
+      eureka-server:
+        condition: service_started
+      keycloak:
+        condition: service_started
+      pharmacy-service:
+        condition: service_started
+    environment:
+      GATEWAY_PORT: "8080"
+      GATEWAY_PROFILE: dynamic
+      EUREKA_URL: http://eureka-server:8761/eureka/
+      KEYCLOAK_ISSUER_URI: http://localhost:9090/realms/SmartCare_Realm
+      KEYCLOAK_JWK_SET_URI: http://keycloak:9090/realms/SmartCare_Realm/protocol/openid-connect/certs
+
+  frontend:
+    build:
+      context: ../Frontend/smartcare-frontend
+      dockerfile: dockerfile
+      args:
+        KEYCLOAK_URL: http://localhost:9090
+    image: smartcare-frontend-pharmacy:local
+    ports:
+      - "127.0.0.1:4200:80"
+    depends_on:
+      gateway:
+        condition: service_started
+      keycloak:
+        condition: service_started
+
+  # Infrastructure only; start with --profile messaging when implementing AMQP/Bus.
+  rabbitmq:
+    profiles: ["messaging"]
+    image: rabbitmq:3-management
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-smartcare}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD in Backend/.env}
+    ports:
+      - "127.0.0.1:5673:5672"
+      - "127.0.0.1:15673:15672"
+    volumes:
+      - pharmacy_rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  pharmacy_mongo_data:
+  pharmacy_keycloak_data:
+  pharmacy_rabbitmq_data:
