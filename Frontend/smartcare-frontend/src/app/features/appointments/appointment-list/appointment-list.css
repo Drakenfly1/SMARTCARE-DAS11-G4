@@ -1,0 +1,33 @@
+.add {
+  padding: 0.45rem 1rem;
+  border-radius: 8px;
+  background: var(--primary);
+  color: #fff;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.add:hover { background: var(--primary-dark); }
+
+/* doctor: one card per appointment */
+.agenda { background: none; border: 0; }
+.agenda thead { display: none; }
+.agenda table, .agenda td { display: block; }
+
+.agenda tbody {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr));
+  gap: 1rem;
+}
+
+.agenda tr {
+  display: block;
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-top: 5px solid var(--primary);
+  border-radius: 14px;
+  background: #fff;
+}
+
+.agenda td { border: 0; padding: 0.25rem 0.5rem; }
+.agenda td:first-child { font-size: 1.2rem; color: var(--primary); }
