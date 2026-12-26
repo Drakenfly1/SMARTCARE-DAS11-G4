@@ -64,25 +64,25 @@ Le rôle `pharmacien` et son utilisateur sont à créer dans Keycloak sur chaque
 ## Captures
 
 ### Images Docker construites
-![Images construites](docs/captures/images-construites.png)
+![Images construites](screenshots/images-construites.png)
 
 ### Conteneurs en cours d’exécution
-![Conteneurs](docs/captures/docker-conteneurs.png)
+![Conteneurs](screenshots/docker-conteneurs.png)
 
 ### Swagger : autorisation avec le jeton
-![Authorize](docs/captures/swagger-authorize.png)
+![Authorize](screenshots/swagger-authorize.png)
 
 ### Swagger : création d’une ordonnance (201)
-![Création](docs/captures/swagger-creation.png)
+![Création](screenshots/swagger-creation.png)
 
 ### Swagger : consultation par id (200)
-![Consultation](docs/captures/swagger-get-id.png)
+![Consultation](screenshots/swagger-get-id.png)
 
 ### Frontend : liste et formulaire des ordonnances (admin)
-![Page Prescriptions](docs/captures/frontend-ordonnances.png)
+![Page Prescriptions](screenshots/frontend-ordonnances.png)
 
 ### Frontend : connexion avec le rôle pharmacien
-![Accueil pharmacien](docs/captures/accueil-pharmacien.png)
+![Accueil pharmacien](screenshots/accueil-pharmacien.png)
 
 ## Limites
 
