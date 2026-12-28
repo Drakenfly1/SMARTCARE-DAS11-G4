@@ -1,85 +1,77 @@
+# Local development stack — Pharmacy branch.
+# Build the Java jars first (see Backend/README.md).
 services:
   mongo:
-    image: mongo:7
-    container_name: mongo
+    image: mongo:8.0
+    command: ["mongod", "--replSet", "rs0", "--bind_ip_all"]
     ports:
-      - "27018:27017"
+      - "127.0.0.1:27018:27017"
     volumes:
-      - mongo_data:/data/db
+      - pharmacy_mongo_data:/data/db
     healthcheck:
-      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
-      interval: 10s
-      retries: 5
-
-  mysql:
-    image: mysql:8.0
-    container_name: mysql
-    restart: unless-stopped
-    ports:
-      - "3307:3306"
-    environment:
-      - MYSQL_ROOT_PASSWORD=root
-      - MYSQL_DATABASE=patient_db
-    volumes:
-      - mysql_data:/var/lib/mysql
-    healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-proot"]
-      interval: 10s
-      retries: 10
-
-  rabbitmq:
-    image: rabbitmq:3-management
-    container_name: rabbitmq
-    ports:
-      - "15673:15672"
-    healthcheck:
-      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
-      interval: 10s
-      retries: 6
+      # A single-node replica set is needed for the existing Mongo transactions.
+      test:
+        - CMD
+        - mongosh
+        - --quiet
+        - --eval
+        - >-
+          try { rs.status(); }
+          catch (e) { if (e.code === 94) { rs.initiate({_id:"rs0",members:[{_id:0,host:"mongo:27017"}]}); } else { throw e; } }
+          if (!db.hello().isWritablePrimary) { quit(1); }
+      interval: 5s
+      timeout: 10s
+      retries: 30
+      start_period: 10s
 
   keycloak:
     image: quay.io/keycloak/keycloak:26.8.3
-    container_name: keycloak
-    command: start-dev --http-port=8089 --import-realm
+    command: ["start-dev", "--http-port=9090", "--import-realm"]
     environment:
-      - KC_BOOTSTRAP_ADMIN_USERNAME=admin
-      - KC_BOOTSTRAP_ADMIN_PASSWORD=admin
-      - KC_HOSTNAME_STRICT=false
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USERNAME:-admin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?Set KEYCLOAK_ADMIN_PASSWORD in Backend/.env}
+      KC_HOSTNAME: http://localhost:9090
     ports:
-      - "8089:8089"
+      - "127.0.0.1:9090:9090"
     volumes:
-      - ./keycloak/import:/opt/keycloak/data/import
-      - ./keycloak/themes:/opt/keycloak/themes
+      - ./keycloak/import:/opt/keycloak/data/import:ro
+      - ./keycloak/themes:/opt/keycloak/themes:ro
+      - pharmacy_keycloak_data:/opt/keycloak/data
 
   eureka-server:
     build: ./eureka-server
-    image: lynamoujahed/smartcare-eureka:1.0
-    container_name: eureka-server
+    image: smartcare-eureka:local
     ports:
-      - "8761:8761"
+      - "127.0.0.1:8761:8761"
 
   config-server:
     build: ./config-server
-    image: lynamoujahed/smartcare-config:1.0
-    container_name: config-server
+    image: smartcare-config:local
     ports:
-      - "8888:8888"
+      - "127.0.0.1:8010:8888"
+    environment:
+      CONFIG_SERVER_PROFILE: ${CONFIG_SERVER_PROFILE:-native}
+      CONFIG_SEARCH_LOCATIONS: file:/config/
+      CONFIG_GIT_URI: ${CONFIG_GIT_URI:-https://github.com/Drakenfly1/SMARTCARE-DAS11-G4.git}
+      CONFIG_GIT_LABEL: ${CONFIG_GIT_LABEL:-microserv4-pharmacyService}
+    volumes:
+      - ./config-server/config:/config:ro
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8888/actuator/health"]
+      test: ["CMD", "curl", "--fail", "--silent", "http://localhost:8888/actuator/health"]
       interval: 10s
-      retries: 12
-      start_period: 30s
+      timeout: 5s
+      retries: 15
+      start_period: 20s
 
-  appointment-service:
-    build: ./microservices/appointment-service/appointment-serviceMangodb
-    image: lynamoujahed/appointment-service:1.0
-    container_name: appointment-service
+  pharmacy-service:
+    build: ./microservices/pharmacy-service
+    image: smartcare-pharmacy:local
     ports:
-      - "8085:8085"
+      - "127.0.0.1:8001:8074"
     depends_on:
-      config-server:
-        condition: service_healthy
       mongo:
+        condition: service_healthy
+      config-server:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
@@ -88,60 +80,72 @@ services:
       keycloak:
         condition: service_started
     environment:
-      - SPRING_CONFIG_IMPORT=optional:configserver:http://config-server:8888
-      - SPRING_PROFILES_ACTIVE=docker
-
-  patient-service:
-    build: ./microservices/patient-service
-    image: lynamoujahed/smartcare-patient:1.0
-    container_name: patient-service
-    ports:
-      - "8081:8081"
-    depends_on:
-      mysql:
-        condition: service_healthy
-      rabbitmq:
-        condition: service_healthy
-      eureka-server:
-        condition: service_started
-    environment:
-      - PATIENT_DB_URL=jdbc:mysql://mysql:3306/patient_db?createDatabaseIfNotExist=true&serverTimezone=UTC
-      - PATIENT_DB_USERNAME=root
-      - PATIENT_DB_PASSWORD=root
-      - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://eureka-server:8761/eureka
-      - SPRING_RABBITMQ_HOST=rabbitmq
+      PHARMACY_PORT: "8074"
+      SPRING_PROFILES_ACTIVE: docker
+      SPRING_CONFIG_IMPORT: configserver:http://config-server:8888
+      RABBITMQ_ENABLED: "true"
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: "5672"
+      RABBITMQ_USER: ${RABBITMQ_USER:-smartcare}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD in Backend/.env}
+      MONGODB_URI: mongodb://mongo:27017/pharmacy_db?replicaSet=rs0
+      EUREKA_URL: http://eureka-server:8761/eureka/
+      EUREKA_INSTANCE_PREFER_IP_ADDRESS: "true"
+      KEYCLOAK_ISSUER_URI: http://localhost:9090/realms/SmartCare_Realm
+      KEYCLOAK_JWK_SET_URI: http://keycloak:9090/realms/SmartCare_Realm/protocol/openid-connect/certs
 
   gateway:
     build: ./gateway
-    image: lynamoujahed/smartcare-gateway:1.0
-    container_name: gateway
+    image: smartcare-gateway:local
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8000:8080"
     depends_on:
       eureka-server:
         condition: service_started
       keycloak:
         condition: service_started
-      appointment-service:
-        condition: service_started
-      patient-service:
+      pharmacy-service:
         condition: service_started
     environment:
-      - EUREKA_URL=http://eureka-server:8761/eureka/
-      - SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI=http://keycloak:8089/realms/SmartCare_Realm/protocol/openid-connect/certs
+      GATEWAY_PORT: "8080"
+      GATEWAY_PROFILE: dynamic
+      EUREKA_URL: http://eureka-server:8761/eureka/
+      KEYCLOAK_ISSUER_URI: http://localhost:9090/realms/SmartCare_Realm
+      KEYCLOAK_JWK_SET_URI: http://keycloak:9090/realms/SmartCare_Realm/protocol/openid-connect/certs
 
   frontend:
-    build: ../Frontend/smartcare-frontend
-    image: lynamoujahed/smartcare-frontend:1.0
-    container_name: frontend
+    build:
+      context: ../Frontend/smartcare-frontend
+      dockerfile: dockerfile
+      args:
+        KEYCLOAK_URL: http://localhost:9090
+    image: smartcare-frontend-pharmacy:local
     ports:
-      - "4200:80"
+      - "127.0.0.1:4200:80"
     depends_on:
       gateway:
         condition: service_started
       keycloak:
         condition: service_started
 
+  # Messaging and Spring Cloud Bus for Pharmacy.
+  rabbitmq:
+    image: rabbitmq:3-management
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-smartcare}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD in Backend/.env}
+    ports:
+      - "127.0.0.1:5673:5672"
+      - "127.0.0.1:15673:15672"
+    volumes:
+      - pharmacy_rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
 volumes:
-  mongo_data:
-  mysql_data:
+  pharmacy_mongo_data:
+  pharmacy_keycloak_data:
+  pharmacy_rabbitmq_data:

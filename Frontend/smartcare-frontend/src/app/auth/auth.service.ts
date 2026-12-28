@@ -30,16 +30,32 @@ export class AuthService {
     return this.keycloak.resourceAccess?.[config.rolesClient]?.roles ?? [];
   }
 
-  hasRole(role: string): boolean {
-    return this.roles.includes(role);
+  rolesFor(client: string): string[] {
+    return this.keycloak.resourceAccess?.[client]?.roles ?? [];
+  }
+
+  hasRole(role: string, client = config.rolesClient): boolean {
+    return this.rolesFor(client).includes(role);
+  }
+
+  get pharmacyRoles(): string[] {
+    return this.rolesFor(config.pharmacyRolesClient);
+  }
+
+  get canManagePharmacy(): boolean {
+    return this.hasRole('responsable_pharmacie', config.pharmacyRolesClient);
+  }
+
+  get canAccessPharmacy(): boolean {
+    return this.canManagePharmacy || this.hasRole('pharmacien', config.pharmacyRolesClient);
+  }
+
+  get canAccessAppointments(): boolean {
+    return ['admin', 'user', 'doctor'].some((role) => this.hasRole(role));
   }
 
   login(path = '/'): Promise<void> {
     return this.keycloak.login({ redirectUri: window.location.origin + path });
-  }
-
-  register(): Promise<void> {
-    return this.keycloak.register({ redirectUri: window.location.origin + '/' });
   }
 
   logout(): Promise<void> {
@@ -54,7 +70,9 @@ export class AuthService {
     try {
       await this.keycloak.updateToken(30);
     } catch {
+      this.keycloak.clearToken();
       await this.login(window.location.pathname);
+      return undefined;
     }
     return this.keycloak.token;
   }

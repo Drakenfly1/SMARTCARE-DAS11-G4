@@ -13,8 +13,8 @@ export const authGuard: CanActivateFn = (route, state) => {
 
   // a route can list the roles that may open it
   const roles: string[] | undefined = route.data['roles'];
-  if (roles && !roles.some((role) => auth.hasRole(role))) {
-    return router.parseUrl('/');
+  if (roles && !roles.some((role) => auth.hasRole(role, route.data['rolesClient']))) {
+    return router.parseUrl(route.data['deniedRedirect'] ?? '/appointments');
   }
   return true;
 };

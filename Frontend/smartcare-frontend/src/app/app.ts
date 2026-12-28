@@ -7,10 +7,6 @@ import { AuthService } from './auth/auth.service';
   imports: [RouterOutlet, RouterLink, RouterLinkActive],
   templateUrl: './app.html',
   styleUrl: './app.css',
-  host: {
-    '[class.public]': '!auth.isLoggedIn',
-    '[class.doctor]': "auth.hasRole('doctor') && !auth.hasRole('admin')",
-  },
 })
 export class App {
   protected readonly auth = inject(AuthService);

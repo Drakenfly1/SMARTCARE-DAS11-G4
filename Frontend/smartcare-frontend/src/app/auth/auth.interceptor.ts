@@ -8,7 +8,7 @@ export const authInterceptor: HttpInterceptorFn = (request, next) => {
   const auth = inject(AuthService);
 
   // the token is sent only to our gateway
-  if (!request.url.startsWith(config.apiUrl + '/')) {
+  if (!request.url.startsWith(config.apiUrl + '/api/')) {
     return next(request);
   }
 

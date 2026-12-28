@@ -1,10 +1,13 @@
+const runtime = (window as Window & { smartcareConfig?: { keycloakUrl?: string } }).smartcareConfig;
+
 export const config = {
-  apiUrl: 'http://localhost:8080',
+  // Same-origin API: Angular dev proxy or Nginx forwards requests to the gateway.
+  apiUrl: '',
   keycloak: {
-    url: 'http://localhost:8089',
+    url: runtime?.keycloakUrl ?? 'http://localhost:9090',
     realm: 'SmartCare_Realm',
     clientId: 'smartcare-frontend',
   },
-  // the client that holds the roles (admin, user, doctor)
   rolesClient: 'appointment-service',
+  pharmacyRolesClient: 'pharmacy-service',
 };

@@ -1,62 +1,45 @@
-# SmartCare - API Gateway
+# SmartCare - API Gateway (Spring Boot)
 
-Point d'entrée unique du projet SmartCare (Smart Hospital). La Gateway reçoit toutes les requêtes HTTP du frontend et les route vers les microservices, en les localisant par leur nom dans Eureka.
-
-Projet Maven autonome, à placer dans `Backend/api-gateway/`, **à côté** de `Backend/eureka-server/` et `Backend/microservices/`.
-
-**Équipe : TuniTech (DAS11-G4)**
+Projet Maven autonome dans `Backend/gateway/`, à côté de `Backend/eureka-server/` et `Backend/microservices/`. Pour IntelliJ IDEA, importer le fichier `Backend/gateway/pom.xml` comme projet Maven (Add as Maven Project), recharger les projets Maven, puis lancer `SmartcareGatewayApplication` avec Java 17 ou supérieur.
 
 ## Contenu
-
 - Java 17, Spring Boot 3.5.6, Spring Cloud 2025.0.0
 - Spring Cloud Gateway Server Web MVC (pas WebFlux)
-- Eureka Client + Spring Cloud LoadBalancer (répartition Round Robin)
-- Circuit Breaker Resilience4j avec réponse de repli (fallback)
-- Spring Boot Actuator
-- Deux profils : `dynamic` (par défaut, `lb://` vers Eureka) et `static` (URL et ports fixes)
+- Eureka Client + Spring Cloud LoadBalancer
+- Deux profils : `static` (URL et ports), `dynamic` (`lb://` vers Eureka)
+- OAuth2 Resource Server JWT Keycloak (Spring Security MVC)
+- Circuit Breaker Resilience4j et fallbacks
+- Actuator health : `http://localhost:8080/actuator/health`
 
-## Architecture
-
-| Élément | Valeur |
-|---|---|
-| Nom Spring | `smartcare-api-gateway` (SMARTCARE-API-GATEWAY dans Eureka) |
-| Port | 8080 (variable `GATEWAY_PORT`) |
-| Profil par défaut | `dynamic` (variable `GATEWAY_PROFILE`) |
-| Eureka | `http://localhost:8761/eureka/` (variable `EUREKA_URL`) |
-| Health | `http://localhost:8080/actuator/health` |
-
-## Installation et démarrage (Windows PowerShell)
-
-Depuis `smarthospital/Backend/api-gateway` :
+## Installation et demarrage Windows PowerShell
+Depuis `SMARTCARE-DAS11-G4/Backend/gateway` :
 
 ```powershell
 .\mvnw.cmd spring-boot:run
 ```
 
-Le profil `dynamic` est actif par défaut. Pour le profil `static` :
+Par defaut, le profil `dynamic` est actif. Pour le profil `static` :
 
 ```powershell
 .\mvnw.cmd spring-boot:run '-Dspring-boot.run.profiles=static'
 ```
 
-Ou avec la variable d'environnement :
+Alternativement, sous PowerShell :
 
 ```powershell
 $env:GATEWAY_PROFILE='static'
 .\mvnw.cmd spring-boot:run
 ```
 
-## Paramètres
-
+## Parametres
 - `GATEWAY_PORT` (8080)
-- `GATEWAY_PROFILE` (`dynamic`)
-- `EUREKA_URL` (`http://localhost:8761/eureka/`)
-- Profil `static` : les URL des services sont définies dans `application-static.properties` (variables `*_SERVICE_URL`). Vérifier les ports avec les `application.properties` des microservices.
-- Profil `dynamic` : adapter les URI `lb://...` aux valeurs réelles de `spring.application.name` des microservices.
+- `EUREKA_URL` (http://localhost:8761/eureka/)
+- En mode static : `PATIENT_SERVICE_URL` (8081), `APPOINTMENT_SERVICE_URL` (8082), `EPRESCRIPTION_SERVICE_URL` (8083), `PHARMACY_SERVICE_URL` (8074), `SMART_SERVICE_URL` (8085)
+- En mode dynamic : adapter les URI `lb://...` aux valeurs reelles de `spring.application.name` des microservices.
 
-## Routes (profil `dynamic`)
+## Routes de depart a confirmer avec l'equipe
 
-| Service | Chemins | Nom Eureka |
+| Service | Chemins proposes | Nom Eureka propose |
 |---|---|---|
 | Patient | `/api/patients/**` | `PATIENT-SERVICE` |
 | Appointment | `/api/appointments/**` | `APPOINTMENT-SERVICE` |
@@ -64,55 +47,49 @@ $env:GATEWAY_PROFILE='static'
 | Pharmacy | `/api/medications/**`, `/api/categories/**`, `/api/stocks/**`, `/api/stock-movements/**`, `/api/dispensations/**` | `PHARMACY-SERVICE` |
 | Smart | `/api/smart/**` | `SMART-SERVICE` |
 
-Les chemins d'origine sont conservés : aucun `StripPrefix` par défaut.
-
-## Circuit Breaker (route Appointment)
-
-La route `appointment-service` est protégée par un Circuit Breaker Resilience4j (`appointmentCB`) :
-
-```properties
-spring.cloud.gateway.server.webmvc.routes[1].filters[0].name=CircuitBreaker
-spring.cloud.gateway.server.webmvc.routes[1].filters[0].args.id=appointmentCB
-spring.cloud.gateway.server.webmvc.routes[1].filters[0].args.fallbackUri=forward:/fallback/appointments
-spring.cloud.gateway.server.webmvc.routes[1].filters[0].args.statusCodes=500,502,503,504
-```
-
-| Paramètre | Valeur |
-|---|---|
-| sliding-window-size | 5 |
-| minimum-number-of-calls | 3 |
-| failure-rate-threshold | 50 % |
-| wait-duration-in-open-state | 30 s |
-| permitted-number-of-calls-in-half-open-state | 2 |
-
-Si le service est indisponible, `FallbackController` répond sur `/fallback/appointments` :
-
-```json
-{"message": "Appointment service is temporarily unavailable", "degraded": true}
-```
-
-L'état du circuit est visible dans `http://localhost:8080/actuator/health`. Le circuit passe de CLOSED à OPEN après plusieurs échecs, puis en HALF_OPEN après 30 s, et revient à CLOSED après 2 appels réussis. Les captures du test sont dans le README de l'Appointment Service (Atelier 3).
-
-## Ordre de démarrage
-
-1. MongoDB (et les bases des autres services)
-2. Keycloak (8089)
-3. Eureka Server (8761)
-4. Les microservices (Patient, Appointment, ePrescription, Pharmacy, Smart)
-5. La Gateway (8080)
+Les chemins et ports ci-dessus sont une base d'integration, **pas** une confirmation des API des autres membres. Conserver les chemins d'origine : aucun StripPrefix par defaut.
 
 ## Tests
-
-1. Démarrer `eureka-server` sur le port 8761.
-2. Démarrer les microservices avec leurs propres ports (vérifier leurs `application.properties`).
-3. Démarrer la Gateway. Un service aval absent provoque une erreur (503 en dynamique, souvent 5xx en statique).
+1. Demarrer `eureka-server` sur le port 8761.
+2. Demarrer les microservices avec leurs propres ports (verifier leurs `application.properties`).
+3. Demarrer la gateway. Un service aval absent peut provoquer une erreur (503 en dynamique, souvent 5xx en statique).
 4. Tester `http://localhost:8080/actuator/health`.
-5. Vérifier sur `http://localhost:8761` que les noms Eureka correspondent aux URI `lb://`.
-6. Tester une route, par exemple `http://localhost:8080/api/appointments` (un jeton est exigé, voir ci-dessous).
+5. Tester `http://localhost:8080/api/medications` sans token (401) puis avec un token Keycloak valide et un role Pharmacy (200).
+6. Pour `dynamic`, verifier sur `http://localhost:8761` que les noms Eureka correspondent aux URI `lb://`.
 
-## Sécurité
+## Securite et limites
+La Gateway valide les JWT du realm `SmartCare_Realm` (issuer local par defaut sur 9090, variable `KEYCLOAK_ISSUER_URI`) et transmet le header Authorization aux services. Pharmacy valide aussi le JWT et applique ses roles. Voir le [guide de Pharmacy](../microservices/pharmacy-service/README.md) pour la configuration du client `pharmacy-service`, des rôles `responsable_pharmacie` et `pharmacien`, et du mapper d'audience. Le Gateway est un Resource Server : il valide puis transmet le Bearer JWT, il ne fait pas le login navigateur. CORS frontend et la sécurité des autres microservices directs restent à traiter.
 
-Keycloak (realm `SmartCare_Realm`, `http://localhost:8089`) fournit les jetons JWT. Pour l'instant, la vérification du jeton et des rôles est faite **par le microservice lui-même** : l'Appointment Service rejette les requêtes sans jeton valide (401) et applique les règles par rôle (403). La Gateway relaie l'en-tête `Authorization` vers le service.
+## Atelier Keycloak : test du Gateway avec Pharmacy
 
-La Gateway ne valide pas encore elle-même les jetons : ne pas l'exposer publiquement. Restent à faire : la validation du JWT à la Gateway, et la configuration CORS pour le frontend.
+Démarrer MongoDB, Keycloak (9090), Eureka (8761) et Pharmacy (8074), puis :
 
+```powershell
+cd Backend/gateway
+$env:KEYCLOAK_ISSUER_URI="http://localhost:9090/realms/SmartCare_Realm"
+$env:GATEWAY_PROFILE="dynamic"
+.\mvnw.cmd spring-boot:run
+```
+
+Si 8080 est occupé, définir `$env:GATEWAY_PORT="8003"` dans ce terminal avant le lancement. Vérifier dans Eureka que `SMARTCARE-API-GATEWAY` et `PHARMACY-SERVICE` sont UP.
+
+Dans Postman, envoyer GET `http://localhost:8080/api/medications` sans token : 401 attendu.
+Puis utiliser le token du client `pharmacy-service` obtenu avec Ahmed (responsable_pharmacie) ou Amine (pharmacien) : GET 200 attendu, POST médicament 201 pour le responsable et 403 pour le pharmacien. Le pharmacien peut cependant enregistrer les mouvements de stock existant, conformément au diagramme UML. Utiliser les rôles métier et l'audience Pharmacy du README correspondant.
+
+Pour reproduire séparément l'atelier Gateway en Client Credentials, créer le client OpenID Connect `gateway` dans le même realm, avec Client authentication et Service account roles activés, et Standard flow / Direct access grants désactivés. Créer le rôle client technique `gateway_read` dans le client `pharmacy-service` et l'attribuer uniquement au compte de service de `gateway` ; si Full scope allowed est désactivé, attribuer ce rôle au scope dédié du client gateway. Les deux rôles métier ne sont pas attribués au compte technique. Vérifier le scope `roles` et ajouter un mapper Audience sur le scope dédié, Included Client Audience = `pharmacy-service`, access token On, ID token Off. Récupérer le secret via l'onglet Credentials.
+
+Dans Postman : OAuth 2.0 → Client Credentials, token URL `http://localhost:9090/realms/SmartCare_Realm/protocol/openid-connect/token`, Client ID `gateway`, secret correspondant, authentification Basic. Cliquer Use Token. Le GET Pharmacy doit être autorisé, sans accorder de droit d'écriture au compte technique.
+
+Le port Keycloak 9090 est configurable ; si le serveur du groupe est sur 8089, adapter `KEYCLOAK_ISSUER_URI` côté Gateway ET Pharmacy. Ne jamais committer les secrets ou tokens. Les Password Credentials et HTTP sont réservés à la démonstration locale.
+
+## Tests Maven
+
+```powershell
+.\mvnw.cmd test
+```
+
+`GatewaySecurityTest` vérifie que le Gateway refuse les jetons absents/invalides, transmet Authorization au service et remonte le statut 403. Les tests réels avec Keycloak et Eureka doivent aussi être exécutés localement.
+
+## Git
+
+Ce module est intégré à la branche `microserv4-pharmacyService` sans fusionner les autres fichiers de la branche `gateway-keyclock`. Les dossiers `target/` et `.idea/` sont exclus.
