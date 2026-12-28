@@ -1,0 +1,57 @@
+<div class="page-header">
+  <h1>New appointment</h1>
+</div>
+
+<form class="card form" [formGroup]="form" (ngSubmit)="save()">
+  <label>
+    Patient
+    <select formControlName="patientId">
+      <option value="">Choose a patient</option>
+      @for (patient of patients(); track patient.id) {
+        <option [value]="patient.id">{{ patient.firstName }} {{ patient.lastName }}</option>
+      }
+    </select>
+  </label>
+
+  <label>
+    Doctor
+    <select formControlName="doctorId">
+      <option value="">Choose a doctor</option>
+      @for (doctor of doctors(); track doctor.id) {
+        <option [value]="doctor.id">
+          Dr {{ doctor.firstName }} {{ doctor.lastName }} - {{ doctor.specialty }}
+        </option>
+      }
+    </select>
+  </label>
+
+  <label>
+    Date
+    <input type="date" formControlName="date" [min]="today" />
+  </label>
+
+  <label>
+    Time
+    <select formControlName="time">
+      <option value="">Choose a time</option>
+      @for (slot of slots(); track slot) {
+        <option [value]="slot">{{ slot }}</option>
+      }
+    </select>
+  </label>
+
+  @if (slots()?.length === 0) {
+    <p>No free time on this day.</p>
+  }
+
+  <label>
+    Reason
+    <input type="text" formControlName="reason" maxlength="200" />
+  </label>
+
+  @if (error()) {
+    <p class="error">{{ error() }}</p>
+  }
+
+  <button type="submit" class="primary" [disabled]="form.invalid || saving()">Book</button>
+</form>
