@@ -48,7 +48,7 @@ services:
     build: ./config-server
     image: smartcare-config:local
     ports:
-      - "127.0.0.1:8888:8888"
+      - "127.0.0.1:8010:8888"
     environment:
       CONFIG_SERVER_PROFILE: ${CONFIG_SERVER_PROFILE:-native}
       CONFIG_SEARCH_LOCATIONS: file:/config/
