@@ -1,0 +1,27 @@
+:host(.doctor) {
+  --primary: #4f46b8;
+  --primary-dark: #3b338f;
+  --ink: #25215c;
+  --tint: #eeecfb;
+  background: #f6f5fd;
+}
+
+:host(.public), :host(.doctor) { flex-direction: column; }
+
+:host(.public) .sidebar, :host(.doctor) .sidebar {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  width: 100%;
+  height: auto;
+  padding: 0.9rem 2rem;
+  z-index: 10;
+}
+
+:host(.public) .user, :host(.doctor) .user {
+  flex-direction: row;
+  align-items: center;
+  margin: 0 0 0 auto;
+  padding: 0;
+  border: 0;
+}
