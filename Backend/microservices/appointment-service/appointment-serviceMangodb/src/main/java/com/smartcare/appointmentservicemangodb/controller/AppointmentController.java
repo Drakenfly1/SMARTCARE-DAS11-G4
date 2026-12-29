@@ -5,6 +5,7 @@ import com.smartcare.appointmentservicemangodb.model.Appointment;
 import com.smartcare.appointmentservicemangodb.producer.AppointmentProducer;
 import com.smartcare.appointmentservicemangodb.repository.AppointmentRepository;
 import com.smartcare.appointmentservicemangodb.repository.DoctorRepository;
+import com.smartcare.appointmentservicemangodb.service.DoctorProfileService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -39,6 +40,7 @@ public class AppointmentController {
     private static final List<String> ACTIVE = List.of("SCHEDULED", "CONFIRMED");
     private final AppointmentRepository repository;
     private final DoctorRepository doctorRepository;
+    private final DoctorProfileService doctorProfileService;
     private final PatientClient patientClient;
     private final AppointmentProducer appointmentProducer;
     private final MongoTemplate mongoTemplate;
@@ -60,9 +62,7 @@ public class AppointmentController {
     @PreAuthorize("hasRole('doctor')")
     @GetMapping("/my")
     public List<Appointment> my(@AuthenticationPrincipal Jwt jwt) {
-        Doctor doctor = doctorRepository.findByEmail(jwt.getClaimAsString("email"))
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND, "No doctor profile for this account"));
+        Doctor doctor = doctorProfileService.getOrCreate(jwt);
         return repository.findByDoctorIdOrderByDateTime(doctor.getId());
     }
     @PreAuthorize("hasAnyRole('admin','user','doctor')")
@@ -235,8 +235,7 @@ public class AppointmentController {
         }
         Appointment appointment = repository.findById(appointmentId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Appointment not found"));
-        Doctor doctor = doctorRepository.findByEmail(jwt.getClaimAsString("email"))
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "No doctor profile for this account"));
+        Doctor doctor = doctorProfileService.getOrCreate(jwt);
         if (!doctor.getId().equals(appointment.getDoctorId())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "This appointment belongs to another doctor");
         }

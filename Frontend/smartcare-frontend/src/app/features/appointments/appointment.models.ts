@@ -17,8 +17,8 @@ export interface Doctor {
 
 export interface Patient {
   id: number;
-  firstName: string;
-  lastName: string;
+  firstName: string | null;
+  lastName: string | null;
 }
 
 export type StatusAction = 'confirm' | 'complete' | 'cancel';

@@ -1,0 +1,3 @@
+.form { grid-template-columns: 1fr; }
+.form label:last-of-type { grid-column: auto; }
+.success { color: #11603a; }

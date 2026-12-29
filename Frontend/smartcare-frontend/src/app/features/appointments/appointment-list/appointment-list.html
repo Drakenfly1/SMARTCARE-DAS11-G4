@@ -1,5 +1,5 @@
 <div class="page-header">
-  <h1>{{ onlyMine ? 'My appointments' : 'Appointments' }}</h1>
+  <h1>{{ onlyMine || isPatient ? 'My appointments' : 'Appointments' }}</h1>
   <div class="actions">
     <button type="button" (click)="load()" [disabled]="loading()">Refresh</button>
     @if (!onlyMine) {

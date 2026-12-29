@@ -2,6 +2,7 @@ package com.smartcare.appointmentservicemangodb.controller;
 
 import com.smartcare.appointmentservicemangodb.model.Doctor;
 import com.smartcare.appointmentservicemangodb.repository.DoctorRepository;
+import com.smartcare.appointmentservicemangodb.service.DoctorProfileService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -18,6 +19,7 @@ import java.util.List;
 public class DoctorController {
 
     private final DoctorRepository repository;
+    private final DoctorProfileService doctorProfileService;
 
     @PreAuthorize("hasAnyRole('admin','user','doctor')")
     @GetMapping
@@ -28,13 +30,13 @@ public class DoctorController {
     @PreAuthorize("hasRole('doctor')")
     @GetMapping("/me")
     public Doctor me(@AuthenticationPrincipal Jwt jwt) {
-        return currentDoctor(jwt);
+        return doctorProfileService.getOrCreate(jwt);
     }
 
     @PreAuthorize("hasRole('doctor')")
     @PutMapping("/me")
     public Doctor updateMe(@AuthenticationPrincipal Jwt jwt, @RequestBody Doctor changes) {
-        Doctor me = currentDoctor(jwt);
+        Doctor me = doctorProfileService.getOrCreate(jwt);
         // the email is the link with the Keycloak login, so it cannot be changed here
         if (changes.getFirstName() != null) me.setFirstName(changes.getFirstName());
         if (changes.getLastName() != null) me.setLastName(changes.getLastName());
@@ -85,12 +87,6 @@ public class DoctorController {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Doctor not found");
         }
         repository.deleteById(id);
-    }
-
-    private Doctor currentDoctor(Jwt jwt) {
-        return repository.findByEmail(jwt.getClaimAsString("email"))
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND, "No doctor profile for this account"));
     }
 
     // Keycloak stores emails in lowercase, so we do the same

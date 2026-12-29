@@ -1,0 +1,35 @@
+<div class="page-header">
+  <h1>My doctor profile</h1>
+</div>
+
+@if (loading()) {
+  <p>Loading profile...</p>
+} @else {
+  <form class="card form" [formGroup]="form" (ngSubmit)="save()">
+    <label>
+      Email (Keycloak account)
+      <input [value]="email()" readonly />
+    </label>
+    <label>
+      First name
+      <input formControlName="firstName" maxlength="100" autocomplete="given-name" />
+    </label>
+    <label>
+      Last name
+      <input formControlName="lastName" maxlength="100" autocomplete="family-name" />
+    </label>
+    <label>
+      Specialty
+      <input formControlName="specialty" maxlength="100" placeholder="e.g. Cardiology" />
+    </label>
+    @if (error()) {
+      <p class="error" role="alert">{{ error() }}</p>
+    }
+    @if (saved()) {
+      <p class="success" role="status">Profile saved.</p>
+    }
+    <button type="submit" class="primary" [disabled]="form.invalid || saving()">
+      {{ saving() ? 'Saving...' : 'Save profile' }}
+    </button>
+  </form>
+}

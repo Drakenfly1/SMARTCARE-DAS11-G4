@@ -10,6 +10,15 @@
 
   @if (auth.roles.length) {
     <nav>
+      @if (auth.hasRole('doctor')) {
+        <a routerLink="/doctor/profile" routerLinkActive="active">My profile</a>
+      }
+      @if (auth.hasRole('user')) {
+        <a routerLink="/patients/me" routerLinkActive="active">My profile</a>
+      }
+      @if (auth.hasRole('admin') || auth.hasRole('doctor')) {
+        <a routerLink="/patients" routerLinkActive="active">Patients</a>
+      }
       <a routerLink="/appointments" routerLinkActive="active">
         {{ auth.hasRole('doctor') && !auth.hasRole('admin') ? 'My appointments' : 'Appointments' }}
       </a>

@@ -5,12 +5,22 @@
 <form class="card form" [formGroup]="form" (ngSubmit)="save()">
   <label>
     Patient
-    <select formControlName="patientId">
-      <option value="">Choose a patient</option>
-      @for (patient of patients(); track patient.id) {
-        <option [value]="patient.id">{{ patient.firstName }} {{ patient.lastName }}</option>
-      }
-    </select>
+    @if (isPatient) {
+      <input
+        type="text"
+        [value]="patients().length ? (patients()[0].firstName || 'Profile') + ' ' + (patients()[0].lastName || '') : 'Loading your profile...'"
+        readonly
+      />
+    } @else {
+      <select formControlName="patientId">
+        <option value="">Choose a patient</option>
+        @for (patient of patients(); track patient.id) {
+          <option [value]="patient.id">
+            {{ patient.firstName || 'Profile' }} {{ patient.lastName || 'to complete' }}
+          </option>
+        }
+      </select>
+    }
   </label>
 
   <label>

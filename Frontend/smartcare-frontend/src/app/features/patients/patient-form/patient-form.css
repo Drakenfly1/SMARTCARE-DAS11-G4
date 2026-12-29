@@ -1,0 +1,6 @@
+.form label:last-of-type { grid-column: auto; }
+.page-header a { color: var(--primary-dark); font-weight: 600; }
+@media (max-width: 760px) {
+  .form { grid-template-columns: 1fr; }
+  .form label:last-of-type, .form p { grid-column: 1; }
+}

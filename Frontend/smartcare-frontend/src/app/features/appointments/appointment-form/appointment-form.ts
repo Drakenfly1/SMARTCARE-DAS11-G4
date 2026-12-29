@@ -3,7 +3,9 @@ import { Component, OnInit, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
-import { catchError, combineLatest, forkJoin, of, startWith, switchMap, tap } from 'rxjs';
+import { catchError, combineLatest, forkJoin, map, of, startWith, switchMap, tap } from 'rxjs';
+import { AuthService } from '../../../auth/auth.service';
+import { PatientService } from '../../patients/patient.service';
 import { Doctor, Patient } from '../appointment.models';
 import { AppointmentService } from '../appointment.service';
 
@@ -15,7 +17,11 @@ import { AppointmentService } from '../appointment.service';
 })
 export class AppointmentForm implements OnInit {
   private readonly service = inject(AppointmentService);
+  private readonly patientService = inject(PatientService);
+  private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
+  protected readonly isPatient =
+    this.auth.hasRole('user') && !this.auth.hasRole('admin') && !this.auth.hasRole('doctor');
 
   protected readonly form = inject(FormBuilder).nonNullable.group({
     patientId: ['', Validators.required],
@@ -67,11 +73,16 @@ export class AppointmentForm implements OnInit {
   ngOnInit(): void {
     forkJoin({
       doctors: this.service.getDoctors(),
-      patients: this.service.getPatients(),
+      patients: this.isPatient
+        ? this.patientService.getMyProfile().pipe(map((profile) => [profile]))
+        : this.service.getPatients(),
     }).subscribe({
       next: ({ doctors, patients }) => {
         this.doctors.set(doctors);
         this.patients.set(patients);
+        if (this.isPatient && patients[0]) {
+          this.form.controls.patientId.setValue(String(patients[0].id));
+        }
       },
       error: (error: Error) => this.error.set(this.describe(error)),
     });

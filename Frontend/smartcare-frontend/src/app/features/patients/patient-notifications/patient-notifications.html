@@ -1,0 +1,42 @@
+<div class="page-header">
+  <div>
+    <h1>Appointment notifications</h1>
+    @if (patient(); as currentPatient) {
+      <p class="muted">{{ currentPatient.firstName }} {{ currentPatient.lastName }}</p>
+    }
+  </div>
+  <a routerLink="/patients">Back to patients</a>
+</div>
+
+@if (loading()) {
+  <p>Loading notifications...</p>
+} @else if (error()) {
+  <p class="error" role="alert">{{ error() }}</p>
+} @else {
+  <div class="card table-card">
+    <table>
+      <thead>
+        <tr><th>Event</th><th>Appointment</th><th>Appointment date</th><th>Received</th></tr>
+      </thead>
+      <tbody>
+        @for (notification of notifications(); track notification.id) {
+          <tr>
+            <td>{{ notification.type.replaceAll('_', ' ') }}</td>
+            <td>{{ notification.appointmentId }}</td>
+            <td>{{ notification.appointmentDateTime | date: 'dd/MM/yyyy HH:mm' }}</td>
+            <td>{{ notification.receivedAt | date: 'dd/MM/yyyy HH:mm' }}</td>
+          </tr>
+        } @empty {
+          <tr><td colspan="4">No appointment notifications for this patient.</td></tr>
+        }
+      </tbody>
+    </table>
+  </div>
+  <div class="pagination">
+    <button type="button" (click)="changePage(page() - 1)" [disabled]="page() === 0">Previous</button>
+    <span>Page {{ totalPages() ? page() + 1 : 0 }} / {{ totalPages() }}</span>
+    <button type="button" (click)="changePage(page() + 1)" [disabled]="page() + 1 >= totalPages()">
+      Next
+    </button>
+  </div>
+}

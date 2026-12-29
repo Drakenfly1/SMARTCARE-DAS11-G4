@@ -1,0 +1,61 @@
+<div class="page-header">
+  <h1>{{ myProfile() ? 'My patient profile' : patientId() ? 'Edit patient' : 'Register patient' }}</h1>
+  <a routerLink="/patients">Back to patients</a>
+</div>
+
+@if (loading()) {
+  <p>Loading patient...</p>
+} @else {
+  <form class="card form" [formGroup]="form" (ngSubmit)="save()">
+    <label>
+      First name
+      <input formControlName="firstName" maxlength="100" autocomplete="given-name" />
+    </label>
+    <label>
+      Last name
+      <input formControlName="lastName" maxlength="100" autocomplete="family-name" />
+    </label>
+    <label>
+      Date of birth
+      <input type="date" formControlName="birthDate" [max]="today" />
+    </label>
+    <label>
+      Gender
+      <select formControlName="gender">
+        <option value="">Select gender</option>
+        <option value="FEMALE">Female</option>
+        <option value="MALE">Male</option>
+      </select>
+    </label>
+    <label>
+      National ID
+      <input formControlName="nationalId" maxlength="50" />
+    </label>
+    <label>
+      Phone
+      <input type="tel" formControlName="phone" maxlength="30" autocomplete="tel" />
+    </label>
+    <label>
+      Email
+      <input type="email" formControlName="email" maxlength="254" autocomplete="email" />
+    </label>
+    <label>
+      Address
+      <input formControlName="address" maxlength="500" autocomplete="street-address" />
+    </label>
+    <label>
+      Insurance provider
+      <input formControlName="insuranceProvider" maxlength="150" />
+    </label>
+    <label>
+      Insurance policy number
+      <input formControlName="insurancePolicyNumber" maxlength="100" />
+    </label>
+    @if (error()) {
+      <p class="error" role="alert">{{ error() }}</p>
+    }
+    <button type="submit" class="primary" [disabled]="form.invalid || saving()">
+      {{ saving() ? 'Saving...' : 'Save patient' }}
+    </button>
+  </form>
+}

@@ -18,6 +18,8 @@ Change `EUREKA_URL` if it is running elsewhere.
 
 | Method | Path | Purpose |
 |---|---|---|
+| `GET` | `/api/patients/me` | Get or create the authenticated user's patient profile |
+| `PUT` | `/api/patients/me` | Complete or update the authenticated user's patient profile |
 | `POST` | `/api/patients` | Create a patient; returns `201` and a `Location` header |
 | `GET` | `/api/patients?page=0&size=20` | Paginated patient list |
 | `GET` | `/api/patients/search?name=ali&nationalId=TN` | Search by first/last name and/or national ID |
@@ -30,6 +32,19 @@ Change `EUREKA_URL` if it is running elsewhere.
 Patient creation and update require first name, last name, birth date, gender,
 and a unique national ID. Invalid input returns `400`, an unknown patient
 returns `404`, and a duplicate national ID returns `409`.
+
+When a Keycloak account with the client role `user` first requests
+`GET /api/patients/me`, the service creates a profile linked by the JWT `sub`
+claim. The first name, last name, and email are copied from available token
+claims. Birth date, gender, and national ID remain empty until the patient
+completes their profile with `PUT /api/patients/me`. These self-profile
+endpoints require a valid Keycloak JWT and the `user` role from the
+`appointment-service` client. MySQL adds a unique nullable `keycloak_subject`
+column to associate the profile with its account.
+
+For Docker, the patient service retrieves signing keys from Keycloak at
+`http://keycloak:8089`; local runs use `http://localhost:8089`. Rebuild and
+restart the service after changing this configuration or the service code.
 
 ## Appointment notifications (RabbitMQ)
 

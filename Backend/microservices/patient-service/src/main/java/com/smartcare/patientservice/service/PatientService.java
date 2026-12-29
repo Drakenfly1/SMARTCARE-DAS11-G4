@@ -9,8 +9,11 @@ import com.smartcare.patientservice.repository.PatientRepository;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
+import org.springframework.web.server.ResponseStatusException;
 
 @Service
 @Transactional
@@ -35,6 +38,35 @@ public class PatientService {
     @Transactional(readOnly = true)
     public PatientResponse getById(Long id) {
         return PatientResponse.from(findPatient(id));
+    }
+
+    @Transactional
+    public PatientResponse getOrCreateProfile(
+            String keycloakSubject,
+            String firstName,
+            String lastName,
+            String email
+    ) {
+        if (!StringUtils.hasText(keycloakSubject)) {
+            throw new IllegalArgumentException("The authenticated account is missing its subject");
+        }
+        String subject = keycloakSubject.trim();
+        return patientRepository.findByKeycloakSubject(subject)
+                .map(PatientResponse::from)
+                .orElseGet(() -> {
+                    Patient patient = new Patient();
+                    patient.setKeycloakSubject(subject);
+                    patient.setFirstName(normalize(firstName));
+                    patient.setLastName(normalize(lastName));
+                    patient.setEmail(normalize(email));
+                    return PatientResponse.from(patientRepository.saveAndFlush(patient));
+                });
+    }
+
+    public PatientResponse updateProfile(String keycloakSubject, PatientRequest request) {
+        Patient patient = patientRepository.findByKeycloakSubject(keycloakSubject.trim())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Patient profile not found"));
+        return update(patient.getId(), request);
     }
 
     @Transactional(readOnly = true)

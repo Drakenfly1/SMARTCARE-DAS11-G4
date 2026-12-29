@@ -12,6 +12,33 @@ ng serve
 
 Once the server is running, open your browser and navigate to `http://localhost:4200/`. The application will automatically reload whenever you modify any of the source files.
 
+## Patient management
+
+The **Patients** page uses the patient-service REST API through the gateway at
+`http://localhost:8090/api/patients` in local development (`http://localhost:8080` in Docker). It supports paginated listing, name or national-ID search,
+patient registration and editing, deletion, and appointment-event notifications. Requests to the
+gateway include the Keycloak access token.
+
+The first time a Keycloak account with the `doctor` role opens the app, its doctor profile is
+created in MongoDB from the token's email and name claims. The doctor can complete their specialty
+from **My profile**. The first time an account with the client role `user` opens the app, a patient
+profile is created in MySQL and linked to its Keycloak subject. Since Keycloak does not provide
+medical details, the profile initially has no birth date, gender, or national ID. The patient must
+complete these required details from **My profile** so the patient record is complete.
+
+For local development, start the backend dependencies without the Docker frontend container (which
+also binds port 4200):
+
+```powershell
+cd ..\..\Backend
+docker compose up -d keycloak mysql rabbitmq mongo eureka-server config-server patient-service appointment-service gateway
+cd ..\Frontend\smartcare-frontend
+npm start
+```
+
+Sign in with a Keycloak account that has one of the roles authorized by the gateway (`admin`,
+`user`, or `doctor`), then select **Patients** in the navigation.
+
 ## Code scaffolding
 
 Angular CLI includes powerful code scaffolding tools. To generate a new component, run:

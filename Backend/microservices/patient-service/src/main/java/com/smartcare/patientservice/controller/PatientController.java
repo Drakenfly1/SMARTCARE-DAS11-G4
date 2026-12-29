@@ -6,6 +6,9 @@ import com.smartcare.patientservice.dto.PatientResponse;
 import com.smartcare.patientservice.service.PatientNotificationService;
 import com.smartcare.patientservice.service.PatientService;
 import jakarta.validation.Valid;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.ResponseEntity;
@@ -32,6 +35,30 @@ public class PatientController {
     public PatientController(PatientService patientService, PatientNotificationService notificationService) {
         this.patientService = patientService;
         this.notificationService = notificationService;
+    }
+
+    @PreAuthorize("hasRole('user')")
+    @GetMapping("/me")
+    public PatientResponse myProfile(@AuthenticationPrincipal Jwt jwt) {
+        return patientService.getOrCreateProfile(
+                jwt.getSubject(),
+                jwt.getClaimAsString("given_name"),
+                jwt.getClaimAsString("family_name"),
+                jwt.getClaimAsString("email"));
+    }
+
+    @PreAuthorize("hasRole('user')")
+    @PutMapping("/me")
+    public PatientResponse updateMyProfile(
+            @AuthenticationPrincipal Jwt jwt,
+            @Valid @RequestBody PatientRequest request
+    ) {
+        patientService.getOrCreateProfile(
+                jwt.getSubject(),
+                jwt.getClaimAsString("given_name"),
+                jwt.getClaimAsString("family_name"),
+                jwt.getClaimAsString("email"));
+        return patientService.updateProfile(jwt.getSubject(), request);
     }
 
     @PostMapping

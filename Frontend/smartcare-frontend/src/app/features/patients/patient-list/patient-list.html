@@ -1,0 +1,73 @@
+<div class="page-header">
+  <h1>Patients</h1>
+  <a class="add" routerLink="/patients/new">+ Add patient</a>
+</div>
+
+<form class="card filters" (ngSubmit)="search()">
+  <label>
+    Name
+    <input name="name" [(ngModel)]="name" placeholder="First or last name" />
+  </label>
+  <label>
+    National ID
+    <input name="nationalId" [(ngModel)]="nationalId" placeholder="Search by national ID" />
+  </label>
+  <div class="filter-actions">
+    <button type="submit" class="primary">Search</button>
+    <button type="button" (click)="clearSearch()">Clear</button>
+  </div>
+</form>
+
+@if (error()) {
+  <p class="error" role="alert">{{ error() }}</p>
+}
+@if (loading()) {
+  <p>Loading patients...</p>
+} @else if (!error()) {
+  <div class="card table-card">
+    <table>
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>National ID</th>
+          <th>Birth date</th>
+          <th>Phone</th>
+          <th>Email</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (patient of patients(); track patient.id) {
+          <tr>
+            <td>{{ patient.firstName || 'Profile' }} {{ patient.lastName || 'to complete' }}</td>
+            <td>{{ patient.nationalId || '—' }}</td>
+            <td>{{ patient.birthDate ? (patient.birthDate | date: 'dd/MM/yyyy') : '—' }}</td>
+            <td>{{ patient.phone || '—' }}</td>
+            <td>{{ patient.email || '—' }}</td>
+            <td>
+              <div class="actions">
+                <a [routerLink]="['/patients', patient.id, 'edit']">Edit</a>
+                <a [routerLink]="['/patients', patient.id, 'notifications']">Notifications</a>
+                <button type="button" class="danger" [disabled]="busy()" (click)="remove(patient)">
+                  Delete
+                </button>
+              </div>
+            </td>
+          </tr>
+        } @empty {
+          <tr><td colspan="6">No patients found.</td></tr>
+        }
+      </tbody>
+    </table>
+  </div>
+  <div class="pagination">
+    <span>{{ totalElements() }} patient(s)</span>
+    <div class="actions">
+      <button type="button" (click)="changePage(page() - 1)" [disabled]="page() === 0">Previous</button>
+      <span>Page {{ totalPages() ? page() + 1 : 0 }} / {{ totalPages() }}</span>
+      <button type="button" (click)="changePage(page() + 1)" [disabled]="page() + 1 >= totalPages()">
+        Next
+      </button>
+    </div>
+  </div>
+}
