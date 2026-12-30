@@ -1,0 +1,26 @@
+<div class="med-picker" #root (focusout)="blur($event,root)">
+ @if(selected();as m){
+  <div class="med-selected">
+   <span class="med-icon"><sc-icon name="pill"/></span>
+   <div class="result-copy"><strong>{{m.name}}</strong><small>{{m.dosage||'Dosage non renseigné'}} @if(m.unit){ · {{m.unit}}} · Réf. {{m.reference}}</small></div>
+   @if(expired(m)){<span class="stock-chip unavailable">Expiré</span>}@else if(m.availableQuantity===null){<span class="stock-chip unknown">Stock non configuré</span>}@else{<span class="stock-chip" [class.unavailable]="m.availableQuantity===0">{{m.availableQuantity}} en stock</span>}
+   <button type="button" [disabled]="disabled()" (click)="reset()">Changer</button>
+  </div>
+ }@else{
+  <div class="med-search"><sc-icon name="search"/><input type="search" #medSearch [disabled]="disabled()||loading()" [id]="uid" [value]="query()" (input)="type($any($event.target).value)" (focus)="open()" (keydown)="keyboard($event)" role="combobox" aria-label="Rechercher un médicament" aria-autocomplete="list" autocomplete="off" [attr.aria-expanded]="opened()" [attr.aria-controls]="uid+'-results'" [attr.aria-activedescendant]="opened()&&active()>=0?uid+'-opt-'+active():null" [placeholder]="loading()?'Chargement du catalogue…':'Choisir par nom, dosage ou référence…'"><button type="button" class="med-toggle" aria-label="Afficher les médicaments" [disabled]="disabled()||loading()" (click)="opened()?close():open()"><sc-icon [name]="opened()?'up':'down'"/></button></div>
+  @if(opened()){
+   <div class="med-dropdown picker-popup" [id]="uid+'-results'">
+    <div class="med-caption">{{results().length}} médicament(s) dans le catalogue</div>
+    <div class="med-results" role="listbox" aria-label="Médicaments disponibles">
+    @for(m of results();track m.id;let i=$index){
+     <button type="button" class="med-option" role="option" [id]="uid+'-opt-'+i" [attr.aria-selected]="active()===i" [class.highlighted]="active()===i" [disabled]="expired(m)" (click)="choose(m)">
+      <span class="med-icon"><sc-icon name="pill"/></span>
+      <span class="result-copy"><strong>{{m.name}}</strong><small>{{m.dosage||'Dosage non renseigné'}} @if(m.unit){ · {{m.unit}}} · {{m.reference}}</small></span>
+      @if(expired(m)){<span class="stock-chip unavailable">Expiré</span>}@else if(m.availableQuantity===null){<span class="stock-chip unknown">Stock non configuré</span>}@else{<span class="stock-chip" [class.unavailable]="m.availableQuantity===0">{{m.availableQuantity}} en stock</span>}
+     </button>
+    }@empty{<p class="med-status">Aucun médicament correspondant.</p>}
+    </div>
+   </div>
+  }
+ }
+</div>

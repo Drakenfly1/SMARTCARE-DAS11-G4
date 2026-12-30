@@ -1,0 +1,432 @@
+{
+  "realm": "SmartCare_Realm",
+  "enabled": true,
+  "displayName": "SmartCare",
+  "sslRequired": "external",
+  "registrationAllowed": true,
+  "bruteForceProtected": true,
+  "loginWithEmailAllowed": true,
+  "loginTheme": "smartcare-ocean",
+  "accessTokenLifespan": 300,
+  "roles": {
+    "realm": [
+      {
+        "name": "PHARMACIEN"
+      },
+      {
+        "name": "DOCTOR"
+      },
+      {
+        "name": "PATIENT"
+      },
+      {
+        "name": "ADMIN"
+      },
+      {
+        "name": "SMART_ANALYTICS_READ",
+        "description": "Lecture technique des agrégats hospitaliers uniquement"
+      },
+      {
+        "name": "default-roles-smartcare_realm",
+        "composite": true,
+        "clientRole": false,
+        "composites": {
+          "realm": [
+            "PATIENT"
+          ],
+          "client": {
+            "appointment-service": [
+              "user"
+            ]
+          }
+        }
+      }
+    ],
+    "client": {
+      "pharmacy-service": [
+        {
+          "name": "pharmacien",
+          "description": "Consultation et mouvements de stock"
+        },
+        {
+          "name": "responsable_pharmacie",
+          "description": "Administration de la pharmacie",
+          "composite": true,
+          "composites": {
+            "client": {
+              "pharmacy-service": [
+                "pharmacien"
+              ]
+            }
+          }
+        },
+        {
+          "name": "gateway_read",
+          "description": "Lecture de démonstration par compte technique Gateway"
+        }
+      ],
+      "appointment-service": [
+        {
+          "name": "admin"
+        },
+        {
+          "name": "user"
+        },
+        {
+          "name": "doctor"
+        }
+      ],
+      "e-prescription-service": []
+    }
+  },
+  "clients": [
+    {
+      "clientId": "smartcare-frontend",
+      "name": "SmartCare Frontend",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "fullScopeAllowed": true,
+      "implicitFlowEnabled": false,
+      "defaultClientScopes": [
+        "web-origins",
+        "acr",
+        "profile",
+        "roles",
+        "basic",
+        "email"
+      ],
+      "optionalClientScopes": [
+        "address",
+        "phone",
+        "offline_access",
+        "microprofile-jwt"
+      ],
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "rootUrl": "http://localhost:4200/",
+      "baseUrl": "http://localhost:4200/",
+      "redirectUris": [
+        "http://localhost:4200/*"
+      ],
+      "webOrigins": [
+        "http://localhost:4200"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:4200/*"
+      },
+      "protocolMappers": [
+        {
+          "name": "pharmacy-service-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "pharmacy-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "pharmacy-service",
+      "name": "pharmacy-service",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "fullScopeAllowed": true,
+      "implicitFlowEnabled": false,
+      "defaultClientScopes": [
+        "web-origins",
+        "acr",
+        "profile",
+        "roles",
+        "basic",
+        "email"
+      ],
+      "optionalClientScopes": [
+        "address",
+        "phone",
+        "offline_access",
+        "microprofile-jwt"
+      ],
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": true,
+      "serviceAccountsEnabled": false,
+      "redirectUris": [],
+      "webOrigins": [],
+      "protocolMappers": [
+        {
+          "name": "pharmacy-service-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "pharmacy-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "appointment-service",
+      "name": "appointment-service",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "fullScopeAllowed": true,
+      "implicitFlowEnabled": false,
+      "defaultClientScopes": [
+        "web-origins",
+        "acr",
+        "profile",
+        "roles",
+        "basic",
+        "email"
+      ],
+      "optionalClientScopes": [
+        "address",
+        "phone",
+        "offline_access",
+        "microprofile-jwt"
+      ],
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": true,
+      "serviceAccountsEnabled": true,
+      "redirectUris": [],
+      "webOrigins": [],
+      "protocolMappers": [
+        {
+          "name": "appointment-service-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "appointment-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "e-prescription-service",
+      "name": "e-prescription-service",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "fullScopeAllowed": true,
+      "implicitFlowEnabled": false,
+      "defaultClientScopes": [
+        "web-origins",
+        "acr",
+        "profile",
+        "roles",
+        "basic",
+        "email"
+      ],
+      "optionalClientScopes": [
+        "address",
+        "phone",
+        "offline_access",
+        "microprofile-jwt"
+      ],
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": true,
+      "serviceAccountsEnabled": false,
+      "redirectUris": [],
+      "webOrigins": [],
+      "protocolMappers": [
+        {
+          "name": "e-prescription-service-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "e-prescription-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "gateway",
+      "name": "gateway",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "fullScopeAllowed": true,
+      "implicitFlowEnabled": false,
+      "defaultClientScopes": [
+        "web-origins",
+        "acr",
+        "profile",
+        "roles",
+        "basic",
+        "email"
+      ],
+      "optionalClientScopes": [
+        "address",
+        "phone",
+        "offline_access",
+        "microprofile-jwt"
+      ],
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "redirectUris": [],
+      "webOrigins": [],
+      "protocolMappers": [
+        {
+          "name": "pharmacy-service-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "pharmacy-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "smartcare-analytics",
+      "name": "SmartCare Analytics",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${SMARTCARE_ANALYTICS_CLIENT_SECRET}",
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "fullScopeAllowed": true,
+      "defaultClientScopes": [
+        "basic",
+        "roles",
+        "profile",
+        "email"
+      ],
+      "protocolMappers": [
+        {
+          "name": "pharmacy-service-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "pharmacy-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
+    }
+  ],
+  "users": [
+    {
+      "username": "ahmed",
+      "firstName": "Ahmed",
+      "lastName": "Test",
+      "email": "ahmed@example.test",
+      "emailVerified": true,
+      "enabled": true,
+      "realmRoles": [
+        "PHARMACIEN"
+      ],
+      "clientRoles": {
+        "pharmacy-service": [
+          "responsable_pharmacie"
+        ],
+        "appointment-service": [
+          "admin"
+        ]
+      }
+    },
+    {
+      "username": "amine",
+      "firstName": "Amine",
+      "lastName": "Test",
+      "email": "amine@example.test",
+      "emailVerified": true,
+      "enabled": true,
+      "realmRoles": [
+        "PHARMACIEN"
+      ],
+      "clientRoles": {
+        "pharmacy-service": [
+          "pharmacien"
+        ],
+        "appointment-service": [
+          "user"
+        ]
+      }
+    },
+    {
+      "username": "sara",
+      "firstName": "Sara",
+      "lastName": "Test",
+      "email": "sara@example.test",
+      "emailVerified": true,
+      "enabled": true,
+      "realmRoles": [
+        "DOCTOR"
+      ],
+      "clientRoles": {
+        "appointment-service": [
+          "doctor"
+        ]
+      }
+    },
+    {
+      "username": "service-account-smartcare-analytics",
+      "enabled": true,
+      "serviceAccountClientId": "smartcare-analytics",
+      "realmRoles": [
+        "SMART_ANALYTICS_READ"
+      ]
+    },
+    {
+      "username": "service-account-gateway",
+      "enabled": true,
+      "serviceAccountClientId": "gateway",
+      "clientRoles": {
+        "pharmacy-service": [
+          "gateway_read"
+        ]
+      }
+    },
+    {
+      "username": "admin",
+      "enabled": true,
+      "realmRoles": [
+        "ADMIN"
+      ],
+      "clientRoles": {
+        "appointment-service": [
+          "admin"
+        ]
+      }
+    }
+  ],
+  "defaultRole": {
+    "name": "default-roles-smartcare_realm",
+    "composite": true,
+    "clientRole": false
+  }
+}

@@ -1,0 +1,5 @@
+.availability{align-self:start}
+.slot-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(70px,1fr));gap:9px}
+.slot-grid button{background:#e2ecf5;color:#2b4162;border-color:#d1e0ed}
+.slot-grid button.selected{background:var(--primary);color:#fff;border-color:var(--primary)}
+.slot-grid button.occupied{background:#ebeff2;color:#758da4;text-decoration:line-through;opacity:.8}

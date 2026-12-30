@@ -1,0 +1,74 @@
+<div class="page-header"><div><h1>Ordonnances</h1><p>{{onlyMine?'Mes prescriptions':'Suivi des prescriptions accessibles'}} · MS3 E-Prescription</p></div><div class="heading-actions"><button (click)="load(page)" [disabled]="loading()"><sc-icon name="refresh"/>Actualiser</button>@if(auth.isClinicalDoctor){<button class="primary" (click)="start()"><sc-icon name="plus"/>Nouvelle ordonnance</button>}</div></div>
+@if(error()){<p class="error-banner" role="alert">{{error()}}</p>}
+@if(actionError()){<p class="error-banner" role="alert">{{actionError()}}</p>}
+@if(message()){<p class="notice" role="status">{{message()}}</p>}
+@if(creating()){
+<form #f="ngForm" (ngSubmit)="create(f)" class="rx-editor" aria-label="Nouvelle ordonnance">
+ <div class="rx-editor-head"><div class="rx-heading-icon"><sc-icon name="clipboard"/></div><div><h2>Nouvelle ordonnance</h2><p class="muted small">Renseignez le patient, puis les médicaments prescrits.</p></div><button type="button" class="icon-button" (click)="creating.set(false)" [disabled]="busy()" aria-label="Fermer le formulaire"><sc-icon name="close"/></button></div>
+ <div class="rx-layout">
+  <div class="rx-main">
+   <section class="card panel rx-section">
+    <div class="rx-section-title"><span class="rx-section-icon"><sc-icon name="folder"/></span><div><h2>Patient et consultation</h2><p>Identifiez précisément le dossier avant de prescrire.</p></div></div>
+    <div class="rx-label">Patient <span>*</span></div>
+    <app-patient-picker [value]="form.patientId" (valueChange)="form.patientId=$event" [disabled]="busy()"/>
+    <div class="form-grid rx-field-grid">
+     <label>Rendez-vous associé <small>Facultatif</small><input name="appointment" [(ngModel)]="form.appointmentId" maxlength="64" placeholder="Identifiant du rendez-vous"></label>
+     <label>Date de fin de validité <small>Facultatif</small><input type="date" name="valid" [(ngModel)]="form.validUntil" [min]="today"></label>
+     <label class="wide">Notes cliniques <small>Facultatif</small><textarea name="notes" [(ngModel)]="form.notes" maxlength="1000" rows="3" placeholder="Informations utiles à la prescription"></textarea></label>
+    </div>
+   </section>
+   <section class="card panel rx-section">
+    <div class="rx-section-title"><span class="rx-section-icon"><sc-icon name="pill"/></span><div><h2>Médicaments prescrits</h2><p>Sélectionnez les références issues du catalogue pharmacie.</p></div><button type="button" class="rx-add" (click)="addLine()" [disabled]="busy()"><sc-icon name="plus"/>Ajouter</button></div>
+    @if(catalogLoading()){<div class="info-banner" role="status">Chargement du catalogue MS4…</div>}
+    @else if(catalogError()){<div class="warning-banner rx-inline-alert" role="alert"><sc-icon name="alert"/><span>Catalogue indisponible : {{catalogError()}}. Aucun médicament ne peut être saisi manuellement.</span><button type="button" (click)="loadCatalog()">Réessayer</button></div>}
+    @else if(catalogReady()&&!meds().length){<div class="info-banner">Le catalogue est vide. Ajoutez les médicaments dans l'espace pharmacie.</div>}
+    @for(line of items;track line;let i=$index){
+     <article class="rx-medication">
+      <div class="rx-med-head"><span><sc-icon name="pill"/> Médicament {{i+1}}</span>@if(items.length>1){<button type="button" class="icon-button danger" [disabled]="busy()" (click)="dropLine(i)" [attr.aria-label]="'Retirer le médicament '+(i+1)"><sc-icon name="trash"/></button>}</div>
+      <div class="rx-label">Médicament du catalogue <span>*</span></div>
+      <app-medication-picker [medications]="meds()" [value]="line.medicationId" [loading]="catalogLoading()" [disabled]="busy()||!catalogReady()" (selection)="chooseMedication(line,$event)"/>
+      <div class="form-grid rx-med-fields">
+       <label>Posologie <span>*</span><input [name]="'dosage'+i" [(ngModel)]="line.dosage" maxlength="100" required placeholder="À renseigner par le médecin"></label>
+       <label>Fréquence <span>*</span><input [name]="'freq'+i" [(ngModel)]="line.frequency" maxlength="100" required placeholder="À renseigner par le médecin"></label>
+       <label>Durée (jours) <span>*</span><input type="number" min="1" step="1" [name]="'duration'+i" [(ngModel)]="line.durationDays" required></label>
+       <label>Quantité à délivrer <span>*</span><input type="number" min="1" step="1" [name]="'qty'+i" [(ngModel)]="line.quantity" required>@if(lookup(line.medicationId)?.unit;as unit){<small>Unité catalogue : {{unit}}</small>}</label>
+       <label class="wide">Instructions <small>Facultatif</small><textarea [name]="'instr'+i" [(ngModel)]="line.instructions" maxlength="500" rows="2" placeholder="Instructions complémentaires"></textarea></label>
+      </div>
+      @if(stockWarning(line);as warning){<p class="warning-banner rx-stock-warning"><sc-icon name="alert"/>{{warning}}</p>}
+     </article>
+    }
+    <button type="button" class="rx-add-bottom" [disabled]="busy()" (click)="addLine()"><sc-icon name="plus"/> Ajouter un médicament</button>
+   </section>
+  </div>
+  <aside class="rx-summary card panel">
+   <div class="rx-section-title"><span class="rx-section-icon"><sc-icon name="file"/></span><div><h2>Récapitulatif</h2><p>Avant enregistrement</p></div></div>
+   <div class="rx-summary-row"><span>Patient</span><strong>{{form.patientId?'Dossier #'+form.patientId:'À sélectionner'}}</strong></div>
+   <div class="rx-summary-row"><span>Médicaments sélectionnés</span><strong>{{selectedCount}} / {{items.length}}</strong></div>
+   <div class="rx-summary-row"><span>Statut initial</span><span class="badge draft">Brouillon</span></div>
+   <div class="rx-summary-lines">
+    @for(line of items;track line){@if(lookup(line.medicationId);as m){<div class="rx-summary-item"><span class="rx-small-icon"><sc-icon name="pill"/></span><div><strong>{{m.name}}</strong><small>{{m.dosage||m.reference}} · Qté {{line.quantity||'—'}}</small></div></div>}}
+   </div>
+   <div class="rx-note"><sc-icon name="info"/><p>Le stock affiché est indicatif. Il sera contrôlé et déduit uniquement lors de la délivrance en pharmacie.</p></div>
+   <button class="primary rx-save" type="submit" [disabled]="f.invalid||busy()||!readyToSave"><sc-icon name="save"/>{{busy()?'Enregistrement…':'Enregistrer le brouillon'}}</button>
+   <button class="rx-cancel" type="button" (click)="creating.set(false)" [disabled]="busy()">Fermer</button>
+  </aside>
+ </div>
+</form>
+}
+<form class="toolbar rx-filter" (ngSubmit)="load()">
+ @if(auth.canReadPatients){<div class="rx-filter-patient"><app-patient-picker [value]="patientFilter" (valueChange)="patientFilter=$event" [compact]="true" [disabled]="loading()"/></div>}@else{<input name="patientFilter" [(ngModel)]="patientFilter" placeholder="Identifiant patient" aria-label="Identifiant patient">}
+ <select name="status" [(ngModel)]="statusFilter" aria-label="Filtrer par statut"><option value="">Tous les statuts</option>@for(s of states;track s){<option [value]="s">{{statusLabel(s)}}</option>}</select><button type="submit" class="secondary"><sc-icon name="search"/>Filtrer</button>
+</form>
+@if(loading()){<div class="card empty-state">Chargement des ordonnances…</div>}@else if(data();as d){<div class="card table-card"><table><thead><tr><th>Référence</th><th>Patient</th><th>Création</th><th>Validité</th><th>Statut</th><th>Actions</th></tr></thead><tbody>@for(p of d.content;track p.id){<tr><td><div class="rx-record"><span class="rx-small-icon"><sc-icon name="clipboard"/></span><div><strong>{{p.reference}}</strong><small>{{p.items.length}} médicament(s)</small></div></div></td><td><strong>{{patientName(p.patientId)}}</strong>@if(patientNames()[p.patientId]){<small>Dossier #{{p.patientId}}</small>}</td><td>{{p.createdAt | date:'dd/MM/yyyy'}}</td><td>{{p.validUntil||'—'}}</td><td><span [class]="'badge '+p.status.toLowerCase()">{{statusLabel(p.status)}}</span></td><td class="actions"><button (click)="show(p.id)">Détails</button>@if(auth.canAccessPharmacy&&p.status==='ISSUED'){<a class="button secondary" routerLink="/dispensations" [queryParams]="{id:p.id}">Vérifier</a>}</td></tr>}@empty{<tr><td colspan="6" class="empty-state"><span class="rx-empty-icon"><sc-icon name="clipboard"/></span><h3>Aucune ordonnance</h3><p>Aucun résultat pour les filtres sélectionnés.</p></td></tr>}</tbody></table><div class="pagination"><span>{{d.totalElements}} ordonnance(s) · Page {{page+1}} / {{d.totalPages||1}}</span><div class="actions"><button (click)="load(page-1)" [disabled]="page===0">Précédent</button><button (click)="load(page+1)" [disabled]="page+1>=d.totalPages">Suivant</button></div></div></div>}
+@if(detailLoading()){<div class="card empty-state spaced">Chargement du dossier…</div>}
+@if(detail();as p){<section class="card panel spaced data-detail"><div class="section-heading"><div><h2>{{p.reference}}</h2><p>{{p.id}}</p></div><div class="actions"><span [class]="'badge '+p.status.toLowerCase()">{{statusLabel(p.status)}}</span><button (click)="closeDetail()">Fermer</button></div></div><dl class="detail-grid"><div><dt>Patient</dt><dd>{{patientName(p.patientId)}} <small class="muted">#{{p.patientId}}</small></dd></div><div><dt>Médecin (Keycloak)</dt><dd>{{p.doctorId}}</dd></div><div><dt>Rendez-vous</dt><dd>{{p.appointmentId||'Non associé'}}</dd></div><div><dt>Validité</dt><dd>{{p.validUntil||'—'}}</dd></div></dl>@if(p.notes){<p class="info-banner">{{p.notes}}</p>}
+<div class="card table-card"><table><thead><tr><th>Médicament</th><th>Posologie / fréquence</th><th>Durée</th><th>Quantité</th>@if(owns(p)&&p.status==='DRAFT'){<th>Action</th>}</tr></thead><tbody>@for(i of p.items;track i.id){<tr><td><strong>{{i.medicationName}}</strong><small>{{i.medicationId}}</small></td><td>{{i.dosage}} · {{i.frequency}}<small>{{i.instructions}}</small></td><td>{{i.durationDays}} j</td><td>{{i.quantity}}</td>@if(owns(p)&&p.status==='DRAFT'){<td><button [disabled]="p.items.length<2||busy()" class="danger" (click)="drop(p,i.id)">Retirer</button></td>}</tr>}</tbody></table></div>
+<div class="actions spaced">@if(owns(p)&&p.status==='DRAFT'){<button class="primary" [disabled]="busy()" (click)="change(p,'issue')">Émettre</button><button (click)="startEdit(p)">Modifier les notes</button><button (click)="startAdding()">Ajouter médicament</button><button class="danger" [disabled]="busy()" (click)="remove(p)">Supprimer le brouillon</button>}@if(owns(p)&&['DRAFT','ISSUED'].includes(p.status)){<button class="danger" [disabled]="busy()" (click)="change(p,'cancel')">Annuler</button>}@if(auth.canAccessPharmacy){<a class="button secondary" routerLink="/dispensations" [queryParams]="{id:p.id}">Ouvrir la délivrance <sc-icon name="arrow"/></a>}</div>
+@if(editing()){<form #editForm="ngForm" class="card panel spaced" (ngSubmit)="update(p,editForm)"><div class="form-grid"><label>Validité<input type="date" name="date" [(ngModel)]="edit.validUntil" [min]="today"></label><label>Notes<textarea name="notes" [(ngModel)]="edit.notes" maxlength="1000"></textarea></label></div><div class="form-actions spaced"><button type="submit" class="primary" [disabled]="busy()||editForm.invalid">Enregistrer</button></div></form>}
+@if(adding()){<form #itemForm="ngForm" class="card panel spaced rx-section" (ngSubmit)="add(p,itemForm)"><div class="rx-section-title"><span class="rx-section-icon"><sc-icon name="pill"/></span><h2>Ajouter un médicament</h2></div>
+@if(catalogError()){<div class="warning-banner rx-inline-alert">{{catalogError()}}<button type="button" (click)="loadCatalog()">Réessayer</button></div>}
+<app-medication-picker [medications]="meds()" [value]="item.medicationId" [loading]="catalogLoading()" [disabled]="busy()||!catalogReady()" (selection)="chooseMedication(item,$event)"/>
+<div class="form-grid spaced"><label>Posologie<input name="dosage" [(ngModel)]="item.dosage" maxlength="100" required></label><label>Fréquence<input name="freq" [(ngModel)]="item.frequency" maxlength="100" required></label><label>Durée (jours)<input name="duration" type="number" min="1" step="1" [(ngModel)]="item.durationDays" required></label><label>Quantité<input name="quantity" type="number" min="1" step="1" [(ngModel)]="item.quantity" required></label><label class="wide">Instructions<textarea name="instr" [(ngModel)]="item.instructions" maxlength="500"></textarea></label></div>
+@if(stockWarning(item,appendItems(p.items,item));as warning){<p class="warning-banner">{{warning}}</p>}
+<div class="form-actions spaced"><button type="submit" class="primary" [disabled]="busy()||itemForm.invalid||!validItem(item)">Ajouter</button></div></form>}
+<div class="section-heading spaced"><h2>Historique des statuts</h2></div>@if(historyError()){<p class="warning-banner">{{historyError()}}</p>}@for(h of history();track $index){<div class="line-item"><div><span class="badge">{{h.oldStatus?statusLabel(h.oldStatus):'Création'}}</span> → <span [class]="'badge '+h.newStatus.toLowerCase()">{{statusLabel(h.newStatus)}}</span><small class="muted"> · {{h.changedBy}}</small></div><span class="small muted">{{h.changedAt|date:'dd/MM/yyyy HH:mm'}}</span></div>}@empty{<p class="muted small">Aucun événement affiché.</p>}</section>}

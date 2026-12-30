@@ -1,0 +1,325 @@
+# SmartCare - Integrated local development stack
+# Development stack: Docker builds all Java jars and Angular assets.
+
+services:
+
+  mongo:
+    image: mongo:8.0
+    command: ["mongod", "--replSet", "rs0", "--bind_ip_all"]
+    ports:
+      - "127.0.0.1:27018:27017"
+    volumes:
+      - pharmacy_mongo_data:/data/db
+    healthcheck:
+      test:
+        - CMD
+        - mongosh
+        - --quiet
+        - --eval
+        - >-
+          try { rs.status(); }
+          catch (e) { if (e.code === 94) { rs.initiate({_id:"rs0",members:[{_id:0,host:"mongo:27017"}]}); } else { throw e; } }
+          if (!db.hello().isWritablePrimary) { quit(1); }
+      interval: 5s
+      timeout: 10s
+      retries: 30
+      start_period: 10s
+
+  mysql-patient:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: patient_db
+      MYSQL_USER: patient_user
+      MYSQL_PASSWORD: ${PATIENT_DB_PASSWORD:?Set PATIENT_DB_PASSWORD in Backend/.env}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD in Backend/.env}
+    ports:
+      - "127.0.0.1:3307:3306"
+    volumes:
+      - patient_mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: eprescription_db
+      POSTGRES_USER: ${POSTGRES_USER:-smartcare}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in Backend/.env}
+    volumes:
+      - eprescription_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+
+  rabbitmq:
+    image: rabbitmq:3-management
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-smartcare}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD in Backend/.env}
+    ports:
+      - "127.0.0.1:5673:5672"
+      - "127.0.0.1:15673:15672"
+    volumes:
+      - pharmacy_rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.3
+    command: ["start-dev", "--http-port=9090", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USERNAME:-admin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?Set KEYCLOAK_ADMIN_PASSWORD in Backend/.env}
+      KC_HOSTNAME: http://localhost:9090
+      SMARTCARE_ANALYTICS_CLIENT_SECRET: ${SMARTCARE_ANALYTICS_CLIENT_SECRET:?Set SMARTCARE_ANALYTICS_CLIENT_SECRET in Backend/.env}
+    ports:
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - ./keycloak/templates/SmartCare_Realm.json:/opt/keycloak/data/import/SmartCare_Realm-realm.json:ro
+      - ./keycloak/themes:/opt/keycloak/themes:ro
+      - pharmacy_keycloak_data:/opt/keycloak/data
+
+  eureka-server:
+    build: ./eureka-server
+    image: smartcare-eureka:local
+    ports:
+      - "127.0.0.1:8761:8761"
+
+  config-server:
+    build: ./config-server
+    image: smartcare-config:local
+    ports:
+      - "127.0.0.1:8010:8888"
+    environment:
+      CONFIG_SERVER_PORT: "8888"
+      CONFIG_SERVER_PROFILE: ${CONFIG_SERVER_PROFILE:-native}
+      CONFIG_GIT_URI: ${CONFIG_GIT_URI:-https://github.com/Drakenfly1/SMARTCARE-DAS11-G4.git}
+      CONFIG_GIT_LABEL: ${CONFIG_GIT_LABEL:-main}
+      CONFIG_SEARCH_LOCATIONS: file:/config/
+    volumes:
+      - ./config-server/config:/config:ro
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://localhost:8888/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 20s
+
+  patient-service:
+    build: ./microservices/patient-service
+    image: smartcare-patient:local
+    ports:
+      - "127.0.0.1:8081:8081"
+    depends_on:
+      mysql-patient:
+        condition: service_healthy
+      config-server:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      eureka-server:
+        condition: service_started
+      keycloak:
+        condition: service_started
+    environment:
+      PATIENT_PORT: "8081"
+      SPRING_PROFILES_ACTIVE: docker
+      SPRING_CONFIG_IMPORT: configserver:http://config-server:8888
+      PATIENT_DB_URL: jdbc:mysql://mysql-patient:3306/patient_db?serverTimezone=UTC
+      PATIENT_DB_USERNAME: patient_user
+      PATIENT_DB_PASSWORD: ${PATIENT_DB_PASSWORD:?Set PATIENT_DB_PASSWORD in Backend/.env}
+      EUREKA_URL: http://eureka-server:8761/eureka/
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: "5672"
+      RABBITMQ_USER: ${RABBITMQ_USER:-smartcare}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD in Backend/.env}
+      KEYCLOAK_ISSUER_URI: http://localhost:9090/realms/SmartCare_Realm
+      KEYCLOAK_JWK_SET_URI: http://keycloak:9090/realms/SmartCare_Realm/protocol/openid-connect/certs
+
+  appointment-service:
+    build: ./microservices/appointment-service/appointment-serviceMangodb
+    image: smartcare-appointment:local
+    ports:
+      - "127.0.0.1:8085:8085"
+    depends_on:
+      mongo:
+        condition: service_healthy
+      config-server:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      eureka-server:
+        condition: service_started
+      keycloak:
+        condition: service_started
+    environment:
+      APPOINTMENT_PORT: "8085"
+      SPRING_PROFILES_ACTIVE: docker
+      CONFIG_SERVER_URL: http://config-server:8888
+      SPRING_CONFIG_IMPORT: configserver:http://config-server:8888
+      APPOINTMENT_MONGODB_URI: mongodb://mongo:27017/appointment_db?replicaSet=rs0
+
+      EUREKA_URL: http://eureka-server:8761/eureka/
+
+      RABBITMQ_ENABLED: "true"
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: "5672"
+      RABBITMQ_USER: ${RABBITMQ_USER:-smartcare}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD in Backend/.env}
+
+      KEYCLOAK_ISSUER_URI: http://localhost:9090/realms/SmartCare_Realm
+      KEYCLOAK_JWK_SET_URI: http://keycloak:9090/realms/SmartCare_Realm/protocol/openid-connect/certs
+
+  e-prescription-service:
+    build: ./microservices/e-prescription-service
+    image: smartcare-eprescription:local
+    ports:
+      - "127.0.0.1:8083:8083"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      config-server:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      eureka-server:
+        condition: service_started
+      keycloak:
+        condition: service_started
+    environment:
+      EPRESCRIPTION_PORT: "8083"
+      SPRING_PROFILES_ACTIVE: docker,secured
+      SPRING_CONFIG_IMPORT: configserver:http://config-server:8888
+
+      DB_URL: jdbc:postgresql://postgres:5432/eprescription_db
+      DB_USER: ${POSTGRES_USER:-smartcare}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in Backend/.env}
+
+      EUREKA_URL: http://eureka-server:8761/eureka/
+      EUREKA_INSTANCE_PREFER_IP_ADDRESS: "true"
+      EUREKA_INSTANCE_HOSTNAME: e-prescription-service
+
+      RABBITMQ_ENABLED: "true"
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: "5672"
+      RABBITMQ_USER: ${RABBITMQ_USER:-smartcare}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD in Backend/.env}
+
+      PATIENT_CHECK_ENABLED: "false"
+
+      KEYCLOAK_ISSUER_URI: http://localhost:9090/realms/SmartCare_Realm
+      KEYCLOAK_JWK_SET_URI: http://keycloak:9090/realms/SmartCare_Realm/protocol/openid-connect/certs
+
+  pharmacy-service:
+    build: ./microservices/pharmacy-service
+    image: smartcare-pharmacy:local
+    ports:
+      - "127.0.0.1:8001:8074"
+    depends_on:
+      mongo:
+        condition: service_healthy
+      config-server:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      eureka-server:
+        condition: service_started
+      keycloak:
+        condition: service_started
+    environment:
+      PHARMACY_PORT: "8074"
+      SPRING_PROFILES_ACTIVE: docker
+      SPRING_CONFIG_IMPORT: configserver:http://config-server:8888
+
+      RABBITMQ_ENABLED: "true"
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: "5672"
+      RABBITMQ_USER: ${RABBITMQ_USER:-smartcare}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD in Backend/.env}
+
+      MONGODB_URI: mongodb://mongo:27017/pharmacy_db?replicaSet=rs0
+
+      EUREKA_URL: http://eureka-server:8761/eureka/
+      EUREKA_INSTANCE_PREFER_IP_ADDRESS: "true"
+
+      KEYCLOAK_ISSUER_URI: http://localhost:9090/realms/SmartCare_Realm
+      KEYCLOAK_JWK_SET_URI: http://keycloak:9090/realms/SmartCare_Realm/protocol/openid-connect/certs
+
+  smart-service:
+    build: ./microservices/smart-service
+    image: smartcare-smart:local
+    ports:
+      - "127.0.0.1:8090:8090"
+    depends_on:
+      eureka-server:
+        condition: service_started
+      keycloak:
+        condition: service_started
+    environment:
+      HOST: 0.0.0.0
+      PORT: "8090"
+      EUREKA_URL: http://eureka-server:8761/eureka/
+      EUREKA_INSTANCE_HOST: smart-service
+      SMARTCARE_GATEWAY_URL: http://gateway:8080
+      KEYCLOAK_ISSUER_URI: http://localhost:9090/realms/SmartCare_Realm
+      KEYCLOAK_JWK_SET_URI: http://keycloak:9090/realms/SmartCare_Realm/protocol/openid-connect/certs
+      KEYCLOAK_TOKEN_URL: http://keycloak:9090/realms/SmartCare_Realm/protocol/openid-connect/token
+      SMARTCARE_ANALYTICS_CLIENT_SECRET: ${SMARTCARE_ANALYTICS_CLIENT_SECRET:?Set SMARTCARE_ANALYTICS_CLIENT_SECRET in Backend/.env}
+
+  gateway:
+    build: ./gateway
+    image: smartcare-gateway:local
+    ports:
+      - "127.0.0.1:8000:8080"
+    depends_on:
+      eureka-server:
+        condition: service_started
+      keycloak:
+        condition: service_started
+      patient-service:
+        condition: service_started
+      smart-service:
+        condition: service_started
+      appointment-service:
+        condition: service_started
+      e-prescription-service:
+        condition: service_started
+      pharmacy-service:
+        condition: service_started
+    environment:
+      GATEWAY_PORT: "8080"
+      GATEWAY_PROFILE: dynamic
+      EUREKA_URL: http://eureka-server:8761/eureka/
+      KEYCLOAK_ISSUER_URI: http://localhost:9090/realms/SmartCare_Realm
+      KEYCLOAK_JWK_SET_URI: http://keycloak:9090/realms/SmartCare_Realm/protocol/openid-connect/certs
+
+  frontend:
+    build:
+      context: ../Frontend/smartcare-frontend
+      dockerfile: dockerfile
+      args:
+        KEYCLOAK_URL: http://localhost:9090
+    image: smartcare-frontend-pharmacy:local
+    ports:
+      - "127.0.0.1:4200:80"
+    depends_on:
+      gateway:
+        condition: service_started
+      keycloak:
+        condition: service_started
+
+volumes:
+  pharmacy_mongo_data:
+  pharmacy_keycloak_data:
+  pharmacy_rabbitmq_data:
+  eprescription_postgres_data:
+  patient_mysql_data:

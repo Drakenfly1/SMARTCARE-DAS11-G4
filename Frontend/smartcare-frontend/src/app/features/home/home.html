@@ -1,0 +1,111 @@
+@if(!auth.isLoggedIn){
+  <section class="welcome-card">
+    <div class="welcome-copy">
+      <h1>Les soins, mieux connectés.</h1>
+      <p>Gérez vos patients, vos consultations et le suivi des ordonnances dans un espace hospitalier unifié.</p>
+      <div class="welcome-auth-actions"><button class="primary" type="button" (click)="auth.login()">Accéder à mon espace <sc-icon name="arrow"/></button><button class="patient-register" type="button" (click)="auth.register()">Créer un compte patient</button></div>
+      <div class="welcome-secure"><sc-icon name="shield"/> Connexion sécurisée par Keycloak</div>
+    </div>
+    <div class="welcome-visual" aria-hidden="true">
+      <div class="care-flow">
+        <div class="care-node"><span class="care-node-icon"><sc-icon name="users"/></span><div><strong>Parcours patient</strong><small>Dossier médical</small></div><sc-icon name="chevron"/></div>
+        <div class="care-connector"></div>
+        <div class="care-node"><span class="care-node-icon lilac"><sc-icon name="calendar"/></span><div><strong>Consultation</strong><small>Rendez-vous</small></div><sc-icon name="chevron"/></div>
+        <div class="care-connector"></div>
+        <div class="care-node"><span class="care-node-icon mint"><sc-icon name="file"/></span><div><strong>Ordonnance</strong><small>Prescription et suivi</small></div><sc-icon name="chevron"/></div>
+        <div class="care-connector"></div>
+        <div class="care-node"><span class="care-node-icon"><sc-icon name="pill"/></span><div><strong>Pharmacie</strong><small>Vérification et délivrance</small></div><sc-icon name="check"/></div>
+      </div>
+    </div>
+  </section>
+  <div class="welcome-links">
+    @for(item of [{icon:'users',title:'Patients et médecins',body:'Organiser les dossiers et le suivi médical.'},{icon:'calendar',title:'Rendez-vous',body:'Consulter et planifier les consultations.'},{icon:'pill',title:'Pharmacie',body:'Suivre les stocks et les délivrances.'},{icon:'network',title:'Services connectés',body:'Observer les échanges avec les services autorisés.'}];track item.title){
+      <article class="card panel"><span class="kpi-icon"><sc-icon [name]="item.icon"/></span><h2>{{item.title}}</h2><p class="muted">{{item.body}}</p></article>
+    }
+  </div>
+} @else if(auth.isPatient){
+  <app-patient-overview/>
+} @else {
+  <div class="page-header dashboard-header">
+    <div><h1>Vue d'ensemble</h1><p>Bonjour {{auth.username}}. Retrouvez les informations de votre espace de soins.</p></div>
+    <div class="heading-actions"><button type="button" (click)="load()" [disabled]="loading()"><sc-icon name="refresh" [class.spinning]="loading()"/>{{loading()?'Actualisation…':'Actualiser'}}</button>
+      @if(auth.canBook){<a class="button primary" routerLink="/appointments/new"><sc-icon name="plus"/>Nouveau rendez-vous</a>}
+      @else if(auth.isClinicalDoctor){<a class="button primary" routerLink="/prescriptions"><sc-icon name="plus"/>Ordonnances</a>}
+      @else if(auth.canAccessPharmacy){<a class="button primary" routerLink="/dispensations">Délivrances <sc-icon name="arrow"/></a>}
+    </div>
+  </div>
+  <div class="dashboard-context">
+    <div class="dashboard-context-label"><span class="context-dot" [class.working]="loading()"></span><span>{{auth.roleLabel}}</span><span class="context-divider"></span><span class="muted">{{loading()?'Chargement des API…':checkedAt()?'Dernière vérification à '+(checkedAt()|date:'HH:mm:ss'):'Données selon vos accès'}}</span></div>
+    <a routerLink="/supervision" class="strip-link"><sc-icon name="network"/> Supervision des services <sc-icon name="external"/></a>
+  </div>
+  @if(metrics().length){
+    <div class="kpi-grid overview-metrics" [class.six]="metrics().length===6" [class.three]="metrics().length===3" aria-label="Indicateurs hospitaliers">
+      @for(m of metrics();track m.label){
+        <a class="card kpi metric-link" [class]="'tone-'+m.icon" [class.metric-error]="m.error" [routerLink]="m.link">
+          <div class="kpi-top"><span>{{m.label}}</span><span class="kpi-icon"><sc-icon [name]="m.icon"/></span></div>
+          <div class="metric">{{m.value}}</div>
+          <div class="metric-foot"><span class="metric-sub" [class.error]="m.error">{{m.sub}}</span><sc-icon name="external"/></div>
+        </a>
+      }
+    </div>
+  } @else if(!loading()){
+    <div class="card panel role-empty"><span class="kpi-icon"><sc-icon name="shield"/></span><div><h2>Votre espace est prêt</h2><p class="muted small">Choisissez une rubrique accessible depuis le menu ou les accès rapides.</p></div></div>
+  }
+  @if(issues().length){
+    <details class="warning-banner"><summary>{{issues().length}} indicateur(s) indisponible(s) · les autres données restent accessibles</summary><ul>@for(i of issues();track i){<li>{{i}}</li>}</ul></details>
+  }
+  @if(apptReady()){
+    <div class="dashboard-split">
+      <section class="card panel chart-panel">
+        <div class="card-title"><div><h2>Activité des rendez-vous</h2><p class="small muted">{{chartMode()==='status'?'Répartition des rendez-vous chargés':'Volume quotidien · 7 derniers jours'}}</p></div><div class="chart-switch" role="group" aria-label="Vue du graphique"><button type="button" [class.selected]="chartMode()==='status'" [attr.aria-pressed]="chartMode()==='status'" (click)="chartMode.set('status')">Statuts</button><button type="button" [class.selected]="chartMode()==='week'" [attr.aria-pressed]="chartMode()==='week'" (click)="chartMode.set('week')">7 jours</button></div></div>
+        <div class="chart-summary"><div><span class="chart-number">{{chartTotal()}}</span><span class="muted small"> rendez-vous</span></div><a class="text-link" routerLink="/appointments">Voir l'agenda <sc-icon name="external"/></a></div>
+        <div class="chart-body" role="img" [attr.aria-label]="'Rendez-vous : '+chartDescription()">
+          <div class="chart-axis" aria-hidden="true">@for(t of chartTicks();track t){<span>{{t}}</span>}</div>
+          <div class="chart-content">
+            <div class="chart-plot">
+              <div class="gridlines" aria-hidden="true">@for(t of chartTicks();track t){<i></i>}</div>
+              @for(b of bars();track $index){<div class="bar-column"><div class="bar" [class]="b.status.toLowerCase()" [style.height.%]="b.count/chartMax()*100"><span class="bar-label">{{b.count}}</span></div></div>}
+            </div>
+            <div class="chart-labels" aria-hidden="true">@for(b of bars();track $index){<span>{{b.label}}</span>}</div>
+          </div>
+        </div>
+      </section>
+      <section class="card panel agenda-panel">
+        <div class="card-title"><div><h2>Prochains rendez-vous</h2><p class="small muted">Consultations à venir</p></div><span class="kpi-icon"><sc-icon name="calendar"/></span></div>
+        @for(a of upcoming();track a.id){
+          <div class="agenda-entry">
+            <div class="date-tile"><strong>{{a.dateTime | date:'dd'}}</strong><span>{{a.dateTime | date:'MMM'}}</span></div>
+            <div class="agenda-copy"><strong>{{a.reason || 'Consultation'}}</strong><span class="small muted"><sc-icon name="clock"/> {{a.dateTime | date:'HH:mm'}}</span></div>
+            <span [class]="'badge '+a.status.toLowerCase()">{{statusLabel(a.status)}}</span>
+          </div>
+        }@empty{<div class="empty-state"><span class="empty-icon"><sc-icon name="calendar"/></span><h3>Agenda libre</h3><p>Aucun rendez-vous à venir.</p></div>}
+        <a class="button agenda-link" routerLink="/appointments">Consulter l'agenda <sc-icon name="arrow"/></a>
+      </section>
+    </div>
+  }
+  @if(stockReady()){
+    <div class="dashboard-split spaced">
+      <section class="card panel stock-panel">
+        <div class="card-title"><div><h2>Surveillance de l'inventaire</h2><p class="small muted">Stock actuel comparé au seuil minimal</p></div><a class="text-link" routerLink="/pharmacy">Inventaire <sc-icon name="external"/></a></div>
+        @for(s of stocks().slice(0,6);track s.id){
+          <div class="stock-row"><div class="stock-row-info"><strong>{{name(s.medicationId)}}</strong><span class="small">{{s.quantity}} <span class="muted">/ {{s.minimumQuantity}} unités</span></span></div>
+          <div class="progress" role="meter" [attr.aria-label]="name(s.medicationId)+' — stock par rapport au seuil'" [attr.aria-valuemin]="0" [attr.aria-valuemax]="100" [attr.aria-valuenow]="s.minimumQuantity?((s.quantity/s.minimumQuantity>1?100:s.quantity/s.minimumQuantity*100)):100"><span [style.width.%]="s.minimumQuantity ? (s.quantity/s.minimumQuantity>1?100:s.quantity/s.minimumQuantity*100):100" [class.low]="s.quantity<=s.minimumQuantity"></span></div></div>
+        }@empty{<div class="empty-state">Aucun stock enregistré.</div>}
+      </section>
+      <section class="card panel alert-panel">
+        <div class="card-title"><div><h2>Stocks à surveiller</h2><p class="small muted">Au seuil minimal ou en dessous</p></div><span class="badge" [class.pending]="lowStocks().length>0" [class.ok]="lowStocks().length===0">{{lowStocks().length}} alerte(s)</span></div>
+        @for(s of lowStocks().slice(0,5);track s.id){
+          <div class="line-item"><span class="alert-icon"><sc-icon name="alert"/></span><div class="alert-copy"><div class="line-name">{{name(s.medicationId)}}</div><span class="tiny muted">Seuil : {{s.minimumQuantity}} unités</span></div><span class="badge pending">{{s.quantity}} restant</span></div>
+        }@empty{<div class="empty-state"><span class="empty-icon"><sc-icon name="check"/></span><h3>Stock suffisant</h3><p>Aucune alerte de quantité.</p></div>}
+        <a class="button agenda-link" routerLink="/pharmacy">Gérer les stocks <sc-icon name="arrow"/></a>
+      </section>
+    </div>
+  }
+  <section class="quick-section spaced"><div class="section-heading"><h2>Accès rapides</h2></div><div class="quick-grid">
+    @if(auth.canReadPatients){<a class="card quick-link" routerLink="/patients"><span class="kpi-icon"><sc-icon name="users"/></span><strong>Dossiers patients</strong><sc-icon name="external"/></a>}
+    @if(auth.canAccessAppointments){<a class="card quick-link" routerLink="/appointments"><span class="kpi-icon"><sc-icon name="calendar"/></span><strong>Agenda médical</strong><sc-icon name="external"/></a>}
+    @if(auth.canReadPrescriptions){<a class="card quick-link" routerLink="/prescriptions"><span class="kpi-icon"><sc-icon name="file"/></span><strong>Ordonnances</strong><sc-icon name="external"/></a>}
+    @if(auth.canAccessPharmacy){<a class="card quick-link" routerLink="/dispensations"><span class="kpi-icon"><sc-icon name="box"/></span><strong>Délivrances</strong><sc-icon name="external"/></a>}
+    <a class="card quick-link" routerLink="/supervision"><span class="kpi-icon"><sc-icon name="network"/></span><strong>Supervision API</strong><sc-icon name="external"/></a>
+  </div></section>
+}

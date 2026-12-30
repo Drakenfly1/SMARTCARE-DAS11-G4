@@ -2,7 +2,11 @@ package com.smartcare.patientservice;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.smartcare.patientservice.consumer.AppointmentConsumer;
+import com.smartcare.patientservice.dto.AppointmentEvent;
+import com.smartcare.patientservice.model.AppointmentEventType;
 import com.smartcare.patientservice.repository.PatientRepository;
+import com.smartcare.patientservice.repository.PatientNotificationRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -23,7 +27,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest(properties = {
         "eureka.client.enabled=false",
-        "spring.cloud.discovery.enabled=false"
+        "spring.cloud.discovery.enabled=false",
+        "spring.rabbitmq.listener.simple.auto-startup=false"
 })
 @AutoConfigureMockMvc
 class PatientServiceApplicationTests {
@@ -37,8 +42,15 @@ class PatientServiceApplicationTests {
     @Autowired
     private PatientRepository patientRepository;
 
+    @Autowired
+    private PatientNotificationRepository notificationRepository;
+
+    @Autowired
+    private AppointmentConsumer appointmentConsumer;
+
     @BeforeEach
     void clearPatients() {
+        notificationRepository.deleteAll();
         patientRepository.deleteAll();
     }
 
@@ -106,6 +118,29 @@ class PatientServiceApplicationTests {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"firstName\":\"\",\"lastName\":\"Doe\"}"))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void storesAppointmentEventsOnceAndExposesPatientHistory() throws Exception {
+        long patientId = createPatient("Alice", "NAT-001");
+        AppointmentEvent event = new AppointmentEvent(
+                "3d0abf14-d087-4c0b-9587-07c9f9fa0001",
+                AppointmentEventType.APPOINTMENT_CONFIRMED,
+                "appointment-123",
+                Long.toString(patientId),
+                java.time.LocalDateTime.parse("2027-02-10T10:00:00"));
+        String payload = objectMapper.writeValueAsString(event);
+
+        appointmentConsumer.receiveNotification(payload);
+        appointmentConsumer.receiveNotification(payload);
+
+        mockMvc.perform(get("/api/patients/{id}/notifications", patientId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content", hasSize(1)))
+                .andExpect(jsonPath("$.content[0].eventId").value("3d0abf14-d087-4c0b-9587-07c9f9fa0001"))
+                .andExpect(jsonPath("$.content[0].type").value("APPOINTMENT_CONFIRMED"))
+                .andExpect(jsonPath("$.content[0].appointmentId").value("appointment-123"))
+                .andExpect(jsonPath("$.content[0].appointmentDateTime").value("2027-02-10T10:00:00"));
     }
 
     private long createPatient(String firstName, String nationalId) throws Exception {

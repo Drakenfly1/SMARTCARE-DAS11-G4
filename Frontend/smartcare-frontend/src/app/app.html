@@ -1,0 +1,56 @@
+<div class="shell" [class.compact]="compact()" (keydown.escape)="drawer.set(false)">
+  @if(drawer()){<button type="button" class="mobile-overlay" aria-label="Fermer le menu" (click)="drawer.set(false)"></button>}
+  <aside class="sidebar" id="main-navigation" [class.open]="drawer()">
+    <div class="brand-row">
+      <a class="brand" routerLink="/" aria-label="SmartCare, accueil" title="SmartCare · Accueil">
+        <span class="brand-mark"><sc-icon name="heart"/></span>
+        <span class="brand-name">Smart<span>Care</span><small>Gestion hospitalière</small></span>
+      </a>
+      <button class="collapse-button" type="button" (click)="compact.set(!compact())" [attr.aria-label]="compact()?'Développer le menu':'Réduire le menu'" [attr.title]="compact()?'Développer le menu':'Réduire le menu'" [attr.aria-expanded]="!compact()"><sc-icon name="panel"/></button>
+      <button class="mobile-close" type="button" aria-label="Fermer le menu" (click)="drawer.set(false)"><sc-icon name="close"/></button>
+    </div>
+    @if(auth.isLoggedIn){
+      <div class="workspace"><span class="workspace-icon"><sc-icon name="heart"/></span><div class="workspace-name"><strong>SmartCare Hospital</strong><small>{{auth.roleLabel}}</small></div></div>
+    }
+    <nav aria-label="Navigation principale">
+      <div class="nav-label">ESPACE DE TRAVAIL</div>
+      <a routerLink="/" routerLinkActive="active" [routerLinkActiveOptions]="{exact:true}" ariaCurrentWhenActive="page" title="Vue d'ensemble"><span class="nav-icon"><sc-icon name="home"/></span><span class="nav-text">Vue d'ensemble</span></a>
+      @if(auth.canReadPatients || auth.canAccessAppointments || auth.isPatient){
+        <div class="nav-label">PARCOURS DE SOINS</div>
+        @if(auth.isPatient){<a routerLink="/my-profile" routerLinkActive="active" ariaCurrentWhenActive="page" title="Mon profil"><span class="nav-icon"><sc-icon name="folder"/></span><span class="nav-text">Mon profil</span></a><a routerLink="/my-notifications" routerLinkActive="active" ariaCurrentWhenActive="page" title="Mes notifications"><span class="nav-icon"><sc-icon name="bell"/></span><span class="nav-text">Notifications</span></a>}
+        @if(auth.canReadPatients){<a routerLink="/patients" routerLinkActive="active" ariaCurrentWhenActive="page" title="Patients"><span class="nav-icon"><sc-icon name="users"/></span><span class="nav-text">Patients</span></a>}
+        @if(auth.canAccessAppointments){<a routerLink="/doctors" routerLinkActive="active" ariaCurrentWhenActive="page" title="Médecins"><span class="nav-icon"><sc-icon name="doctor"/></span><span class="nav-text">Médecins</span></a><a routerLink="/appointments" routerLinkActive="active" ariaCurrentWhenActive="page" title="Rendez-vous"><span class="nav-icon"><sc-icon name="calendar"/></span><span class="nav-text">{{auth.isPatient ? "Mes rendez-vous" : "Rendez-vous"}}</span></a>}
+      }
+      @if(auth.canReadPrescriptions || auth.canAccessPharmacy){
+        <div class="nav-label">PRESCRIPTION & PHARMACIE</div>
+        @if(auth.canReadPrescriptions){<a routerLink="/prescriptions" routerLinkActive="active" ariaCurrentWhenActive="page" title="Ordonnances"><span class="nav-icon"><sc-icon name="clipboard"/></span><span class="nav-text">Ordonnances</span></a>}
+        @if(auth.canAccessPharmacy){<a routerLink="/pharmacy" routerLinkActive="active" ariaCurrentWhenActive="page" title="Pharmacie"><span class="nav-icon"><sc-icon name="pill"/></span><span class="nav-text">Pharmacie</span></a><a routerLink="/dispensations" routerLinkActive="active" ariaCurrentWhenActive="page" title="Délivrances"><span class="nav-icon"><sc-icon name="box"/></span><span class="nav-text">Délivrances</span></a>}
+      }
+      @if(auth.isLoggedIn&&!auth.isPatient){
+        <div class="nav-label">PILOTAGE</div>
+        @if(auth.canAnalyze){<a routerLink="/analytics" routerLinkActive="active" ariaCurrentWhenActive="page" title="Analyses"><span class="nav-icon"><sc-icon name="chart"/></span><span class="nav-text">Analyses</span></a>}
+        <a routerLink="/supervision" routerLinkActive="active" ariaCurrentWhenActive="page" title="Supervision API"><span class="nav-icon"><sc-icon name="network"/></span><span class="nav-text">Supervision API</span></a>
+      }
+    </nav>
+    <div class="sidebar-bottom">
+      @if(auth.isLoggedIn){
+        <div class="account"><span class="avatar">{{ (auth.username || '?').slice(0,2).toUpperCase() }}</span><div class="account-name"><strong>{{auth.username}}</strong><small>{{auth.roleLabel}}</small></div></div>
+        <button class="logout" type="button" (click)="auth.logout()" aria-label="Déconnexion" title="Déconnexion"><sc-icon name="logout"/><span class="nav-text">Déconnexion</span></button>
+      } @else {<button type="button" class="login-side" (click)="auth.login()" aria-label="Se connecter" title="Se connecter"><sc-icon name="shield"/><span class="nav-text">Se connecter</span></button>}
+    </div>
+  </aside>
+  <div class="main-shell">
+    <header class="topbar">
+      <div class="top-left">
+        <button class="icon-button mobile-menu" type="button" aria-label="Ouvrir le menu" aria-controls="main-navigation" [attr.aria-expanded]="drawer()" (click)="drawer.set(!drawer())"><sc-icon name="menu"/></button>
+        <div class="workspace-breadcrumb"><span>SmartCare</span><sc-icon name="chevron"/><strong>{{section()}}</strong></div>
+      </div>
+      <div class="top-right">
+        <span class="header-date"><sc-icon name="calendar"/> {{today}}</span>
+        @if(auth.isLoggedIn){<span class="session-badge"><sc-icon name="shield"/> Session active</span>}
+      </div>
+    </header>
+    <main class="page" id="page-content"><router-outlet/></main>
+    <footer class="shell-footer"><span>SmartCare · Plateforme de gestion hospitalière</span></footer>
+  </div>
+</div>

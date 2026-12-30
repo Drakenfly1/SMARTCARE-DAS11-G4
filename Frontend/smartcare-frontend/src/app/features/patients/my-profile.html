@@ -1,0 +1,34 @@
+<div class="page-header"><div><h1>Mon profil</h1><p>Mes informations personnelles et mon assurance</p></div><button (click)="load()" [disabled]="loading()||saving()"><sc-icon name="refresh"/>Actualiser</button></div>
+@if(error()){<p class="error-banner" role="alert">{{error()}}</p>}
+@if(message()){<p class="notice" role="status">{{message()}}</p>}
+@if(loading()){<div class="card empty-state">Chargement de votre dossier…</div>}
+@else if(profile();as p){
+  <section class="card panel editor-card">
+    <div class="section-heading"><div><h2>{{p.firstName||'Votre'}} {{p.lastName||'profil'}}</h2><p>Dossier #{{p.id}} · Créé le {{p.createdAt|date:'dd/MM/yyyy'}}</p></div><span [class]="'badge '+(complete(p)?'ok':'pending')">{{complete(p)?'Profil complet':'À compléter'}}</span></div>
+    @if(!complete(p)){<p class="warning-banner">Renseignez les champs obligatoires pour compléter votre dossier avant de réserver.</p>}
+    <form #f="ngForm" (ngSubmit)="save(f)">
+      <h3 class="spaced">Identité</h3>
+      <div class="form-grid spaced">
+        <label>Prénom *<input name="firstName" [(ngModel)]="input.firstName" required maxlength="100" [disabled]="saving()"></label>
+        <label>Nom *<input name="lastName" [(ngModel)]="input.lastName" required maxlength="100" [disabled]="saving()"></label>
+        <label>Date de naissance *<input type="date" name="birthDate" [(ngModel)]="input.birthDate" [max]="today" required [disabled]="saving()"></label>
+        <label>Sexe *<select name="gender" [(ngModel)]="input.gender" required [disabled]="saving()"><option value="">Sélectionner</option><option value="MALE">Masculin</option><option value="FEMALE">Féminin</option></select></label>
+        <label>Identifiant national *<input name="nationalId" [(ngModel)]="input.nationalId" required maxlength="50" [disabled]="saving()"></label>
+      </div>
+      <h3 class="spaced">Coordonnées</h3>
+      <div class="form-grid spaced">
+        <label>Téléphone<input type="tel" name="phone" [(ngModel)]="input.phone" maxlength="30" [disabled]="saving()"></label>
+        <label>E-mail de contact<input type="email" email name="email" [(ngModel)]="input.email" maxlength="254" [disabled]="saving()"></label>
+        <label class="wide">Adresse<input name="address" [(ngModel)]="input.address" maxlength="500" [disabled]="saving()"></label>
+        <p class="small muted wide">La modification de ces coordonnées ne modifie pas votre compte de connexion Keycloak.</p>
+      </div>
+      <h3 class="spaced">Assurance</h3>
+      <div class="form-grid spaced">
+        <label>Organisme assureur<input name="insuranceProvider" [(ngModel)]="input.insuranceProvider" maxlength="150" [disabled]="saving()"></label>
+        <label>Numéro de police<input name="insurancePolicyNumber" [(ngModel)]="input.insurancePolicyNumber" maxlength="100" [disabled]="saving()"></label>
+      </div>
+      <div class="form-actions spaced"><span class="small muted">* Champs obligatoires</span><button type="button" (click)="reset()" [disabled]="saving()">Réinitialiser</button><button type="submit" class="primary" [disabled]="f.invalid||saving()">{{saving()?'Enregistrement…':'Enregistrer mon profil'}}</button></div>
+    </form>
+  </section>
+  @if(complete(p)){<a class="button primary" routerLink="/appointments/new"><sc-icon name="calendar"/>Prendre rendez-vous</a>}
+}@else{<div class="card empty-state"><sc-icon name="users"/><h3>Profil non disponible</h3><button (click)="load()">Réessayer</button></div>}

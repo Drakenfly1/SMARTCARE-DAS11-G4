@@ -1,0 +1,37 @@
+<div class="patient-picker" #root (focusout)="blur($event,root)">
+ @if(value()){
+  <div class="selected-patient">
+   <span class="patient-avatar"><sc-icon name="person"/></span>
+   <div class="selected-copy">
+    <strong>{{selected() ? fullName(selected()!) : 'Dossier #'+value()}}</strong>
+    <small>Dossier #{{value()}} @if(selected()?.birthDate){ · Né(e) le {{selected()?.birthDate|date:'dd/MM/yyyy'}}} @if(selected()?.nationalId){ · ID •••{{selected()!.nationalId!.slice(-4)}}}</small>
+   </div>
+   <span class="selection-check"><sc-icon name="checkCircle"/> Sélectionné</span>
+   <button type="button" class="change-patient" [disabled]="disabled()" (click)="clear()">Changer</button>
+  </div>
+ }@else{
+  <div class="patient-search-controls">
+   <select aria-label="Critère de recherche du patient" [disabled]="disabled()" [value]="mode" (change)="selectMode($any($event.target).value)">
+    <option value="name">Nom / prénom</option><option value="nationalId">Identifiant national</option><option value="id">N° de dossier</option>
+   </select>
+   <div class="search-field"><sc-icon name="search"/><input #searchInput [id]="uid" type="search" autocomplete="off" maxlength="100" [disabled]="disabled()" [value]="query" (focus)="open()" (input)="search($any($event.target).value)" (keydown)="keyboard($event)" [placeholder]="mode==='name'?'Rechercher par nom ou prénom…':mode==='nationalId'?'Saisir l’identifiant national…':'Saisir le numéro du dossier…'" role="combobox" aria-label="Rechercher un patient" aria-autocomplete="list" [attr.aria-expanded]="opened()" [attr.aria-controls]="uid+'-results'" [attr.aria-activedescendant]="opened()&&active()>=0?uid+'-option-'+active():null"><button type="button" class="picker-toggle" aria-label="Afficher les patients" [disabled]="disabled()" (click)="opened()?close():open()"><sc-icon [name]="opened()?'up':'down'"/></button></div>
+  </div>
+  @if(opened()){
+   <div class="picker-popup" [id]="uid+'-results'">
+    @if(loading()){<p class="picker-status" role="status"><span class="spinner"></span> Recherche des dossiers…</p>}
+    @else if(error()){<div class="picker-status" role="alert"><sc-icon name="alert"/><span>{{error()}}</span><button type="button" (click)="load()">Réessayer</button></div>}
+    @else if(data();as d){
+     <div class="picker-caption">{{d.totalElements}} {{d.totalElements===1?'dossier trouvé':'dossiers trouvés'}}</div>
+     <div class="picker-results" role="listbox" aria-label="Patients trouvés">
+     @for(p of d.content;track p.id;let i=$index){
+      <button type="button" class="picker-result" role="option" [id]="uid+'-option-'+i" [attr.aria-selected]="active()===i" [class.highlighted]="active()===i" (click)="choose(''+p.id)">
+       <span class="patient-avatar">{{initials(p)}}</span><span class="result-copy"><strong>{{fullName(p)}}</strong><small>Dossier #{{p.id}} @if(p.birthDate){ · {{p.birthDate|date:'dd/MM/yyyy'}}} @if(p.nationalId){ · ID •••{{p.nationalId.slice(-4)}}}</small></span><sc-icon name="arrow"/>
+      </button>
+     }@empty{<p class="picker-status">Aucun dossier correspondant. Modifiez votre recherche.</p>}
+     </div>
+     @if(d.totalPages>1){<div class="picker-pagination"><span>Page {{page+1}} / {{d.totalPages}}</span><button type="button" [disabled]="page===0" (click)="load(page-1)" aria-label="Page précédente"><sc-icon name="left"/></button><button type="button" [disabled]="page+1>=d.totalPages" (click)="load(page+1)" aria-label="Page suivante"><sc-icon name="chevron"/></button></div>}
+    }
+   </div>
+  }
+ }
+</div>

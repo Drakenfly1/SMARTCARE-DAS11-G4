@@ -1,0 +1,45 @@
+<div class="page-header"><div><h1>Analyses hospitalières</h1><p>Indicateurs agrégés · MS5 Smart Service</p></div><button type="button" (click)="load()" [disabled]="loading()"><sc-icon name="refresh" [class.spinning]="loading()"/> {{loading()?'Actualisation…':'Actualiser'}}</button></div>
+@if(error()){<p class="error-banner" role="alert">{{error()}}</p>}
+@if(loading()){<div class="card empty-state" aria-live="polite"><span class="empty-icon"><sc-icon name="chart"/></span><h2>Calcul des indicateurs</h2><p>Interrogation des microservices autorisés…</p></div>}
+@if(data();as d){
+  <div class="analytics-context"><span class="badge ok"><span class="live-dot"></span> Données réelles</span><span class="muted small">Calcul effectué le {{d.generatedAt | date:'dd/MM/yyyy à HH:mm:ss'}}</span><span class="muted small">Périmètre : vos droits d’accès</span></div>
+  <div class="analytics-kpis">
+    @for(m of metrics();track m.label){
+      <article class="card kpi"><div class="kpi-top">{{m.label}}<span class="kpi-icon"><sc-icon [name]="m.icon"/></span></div><div class="metric" [class.unavailable]="m.value===null">{{m.value===null?'—':m.value}}</div><div class="metric-sub">{{m.service}} · {{m.value===null?sourceLabel(m.source):'Données accessibles'}}</div></article>
+    }
+  </div>
+  <div class="analytics-panels">
+    <section class="card panel">
+      <div class="section-heading"><div><h2>Activité des rendez-vous</h2><p class="muted small">Répartition par statut · MS2</p></div><span class="kpi-icon"><sc-icon name="calendar"/></span></div>
+      @if(d.appointmentStatuses!==null){
+        @for(b of bars();track b.status){<div class="stat-bar"><div class="section-heading"><span>{{b.label}}</span><strong>{{b.value}}</strong></div><div class="progress" [attr.aria-label]="b.label+' : '+b.value" role="img"><span [style.width.%]="b.value/barMax()*100"></span></div></div>}
+      }@else{<div class="empty-state"><span class="empty-icon"><sc-icon name="shield"/></span><strong>{{sourceLabel('appointments')}}</strong><p>Les données de l’agenda ne sont pas disponibles pour cette session.</p></div>}
+    </section>
+    <section class="card panel">
+      <div class="section-heading"><div><h2>Médicaments les plus délivrés</h2><p class="muted small">Quantités enregistrées dans les délivrances MS4</p></div><span class="kpi-icon"><sc-icon name="pill"/></span></div>
+      @if(d.topMedications===null){<div class="empty-state"><span class="empty-icon"><sc-icon name="box"/></span><strong>{{sourceLabel('ranking')}}</strong><p>Classement non calculé : aucune valeur partielle n’est présentée comme un total.</p></div>}
+      @else{@for(m of d.topMedications;track $index){<div class="stat-bar"><div class="section-heading"><span>{{m.name}}</span><strong>{{m.quantity}} unités</strong></div><div class="progress" role="img" [attr.aria-label]="m.name+' : '+m.quantity"><span [style.width.%]="m.quantity/medMax()*100"></span></div></div>}@empty{<div class="empty-state">Aucune délivrance enregistrée.</div>}}
+    </section>
+  </div>
+  @if(d.appointmentTrend!==null){
+    <div class="analytics-panels">
+      <section class="card panel">
+        <div class="section-heading"><div><h2>Consultations terminées</h2><p class="small muted">Sept derniers jours complets</p></div><span class="kpi-icon"><sc-icon name="chart"/></span></div>
+        <div class="trend-grid">
+          @for(day of d.appointmentTrend;track day.date){
+            <div class="trend-column"><strong>{{day.count}}</strong><div class="trend-track"><span [style.height.%]="day.count/trendMax()*100"></span></div><span class="muted tiny">{{day.date | date:'dd/MM'}}</span></div>
+          }
+        </div>
+      </section>
+      <section class="card panel forecast">
+        <div class="section-heading"><div><h2>Prévision d’activité</h2><p class="muted small">Estimation des consultations terminées sur les 7 prochains jours</p></div><span class="kpi-icon"><sc-icon name="chart"/></span></div>
+        @if(d.forecast;as prediction){<div class="metric">{{prediction.estimatedNext7Days}}</div><p>Consultations estimées</p><p class="small muted">Moyenne mobile · {{prediction.observedCompleted}} consultations sur {{prediction.historyDays}} jours complets. Indication de planification, pas une garantie.</p>}
+        @else{<div class="empty-state"><strong>Historique insuffisant</strong><p>28 jours d’historique et des consultations terminées sur au moins 14 jours sont nécessaires.</p></div>}
+      </section>
+    </div>
+  }
+  <section class="card panel analytics-sources">
+    <div class="section-heading"><div><h2>Disponibilité des sources</h2><p class="muted small">MS5 interroge les API via le Gateway, en lecture seule.</p></div></div>
+    @for(s of serviceStates();track s.source){<div class="line-item"><div><strong>{{s.label}}</strong> <span class="muted tiny">{{s.service}}</span></div><span class="badge" [class.ok]="sourceStatus(s.source)==='ok'" [class.pending]="sourceStatus(s.source)!=='ok'">{{sourceLabel(s.source)}}</span></div>}
+  </section>
+}

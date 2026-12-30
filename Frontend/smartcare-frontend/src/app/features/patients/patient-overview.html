@@ -1,0 +1,24 @@
+<div class="page-header"><div><h1>Mon espace patient</h1><p>Bonjour {{profile()?.firstName||'et bienvenue'}}. Gérez votre dossier et vos consultations.</p></div><div class="heading-actions"><button (click)="load()" [disabled]="loading()"><sc-icon name="refresh"/>Actualiser</button><a class="button primary" [routerLink]="complete(profile())?'/appointments/new':'/my-profile'"><sc-icon [name]="complete(profile())?'plus':'users'"/>{{complete(profile())?'Prendre rendez-vous':'Compléter mon profil'}}</a></div></div>
+<section class="patient-welcome">
+ <div class="patient-welcome-icon"><sc-icon name="heart"/></div>
+ <div class="patient-welcome-copy"><h2>{{profile()&&complete(profile())?'Votre dossier est à jour':'Votre parcours de soins'}}</h2><p>{{profile()&&complete(profile())?'Retrouvez vos consultations et gérez vos informations depuis votre espace sécurisé.':'Consultez ou complétez votre dossier pour accéder aux services.'}}</p></div>
+ <a class="button" routerLink="/my-profile"><sc-icon name="folder"/> Mon dossier <sc-icon name="arrow"/></a>
+</section>
+<div class="kpi-grid patient-metrics">
+  <a class="card kpi" routerLink="/my-profile"><div class="kpi-top">Mon dossier <span class="kpi-icon"><sc-icon name="folder"/></span></div><div class="metric patient-metric">{{profile()?(complete(profile())?'Complet':'À compléter'):loading()?'…':'—'}}</div><div class="metric-sub">{{profile()?'Dossier #'+profile()?.id:'Données personnelles'}}</div></a>
+  <a class="card kpi" routerLink="/appointments"><div class="kpi-top">Rendez-vous à venir <span class="kpi-icon"><sc-icon name="calendar"/></span></div><div class="metric">{{appointments()?upcoming().length:loading()?'…':'—'}}</div><div class="metric-sub">Consultations planifiées et confirmées</div></a>
+  <a class="card kpi" routerLink="/my-notifications"><div class="kpi-top">Notifications <span class="kpi-icon"><sc-icon name="bell"/></span></div><div class="metric">{{events()?.totalElements??(loading()?'…':'—')}}</div><div class="metric-sub">Historique de mes rendez-vous</div></a>
+</div>
+@if(errors().length){<div class="patient-api-notice warning-banner" role="alert"><sc-icon name="alert"/><div><strong>Certaines données sont temporairement indisponibles.</strong>@for(e of errors();track e){<p>{{e}}</p>}</div><button type="button" (click)="load()" [disabled]="loading()">Réessayer</button></div>}
+<div class="patient-dashboard">
+  <section class="card panel"><div class="section-heading"><div><h2>Mes prochaines consultations</h2><p>Rendez-vous à venir</p></div><a class="button" routerLink="/appointments">Voir tout</a></div>
+    @if(appointments()){
+      @for(a of upcoming().slice(0,5);track a.id){<div class="line-item"><span class="date-tile"><strong>{{a.dateTime | date:'dd'}}</strong><small>{{a.dateTime|date:'MMM'}}</small></span><div class="entry-copy"><strong>{{a.reason||'Consultation'}}</strong><p class="small muted">{{a.dateTime|date:'dd/MM/yyyy à HH:mm'}}</p></div><span [class]="'badge '+a.status.toLowerCase()">{{statusLabel(a.status)}}</span></div>}
+      @empty{<div class="empty-state"><sc-icon name="calendar"/><h3>Pas de consultation à venir</h3><a class="button primary spaced" [routerLink]="complete(profile())?'/appointments/new':'/my-profile'">Prendre rendez-vous</a></div>}
+    }@else{<div class="empty-state"><sc-icon name="calendar"/><p>{{loading()?'Chargement…':'Consultations indisponibles.'}}</p></div>}
+  </section>
+  <section class="card panel"><div class="section-heading"><div><h2>Dernières notifications</h2><p>Suivi de mes consultations</p></div><a routerLink="/my-notifications" class="button">Historique</a></div>
+    @if(events();as d){@for(e of d.content;track e.eventId){<div class="line-item"><span class="kpi-icon"><sc-icon name="bell"/></span><div class="entry-copy"><strong>{{eventName(e.type)}}</strong><p class="small muted">{{e.appointmentDateTime|date:'dd/MM/yyyy à HH:mm'}}</p></div></div>}@empty{<div class="empty-state"><sc-icon name="bell"/><p>Aucun événement reçu.</p></div>}}@else{<div class="empty-state"><sc-icon name="bell"/><p>{{loading()?'Chargement…':'Notifications indisponibles.'}}</p></div>}
+  </section>
+</div>
+<section class="card panel spaced"><div class="section-heading"><div><h2>Annuaire des médecins</h2><p>Consultez les médecins et leurs spécialités.</p></div><a class="button primary" routerLink="/doctors">Voir les médecins <sc-icon name="arrow"/></a></div></section>
