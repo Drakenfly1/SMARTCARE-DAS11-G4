@@ -2,20 +2,31 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { Router } from '@angular/router';
-import { catchError, combineLatest, forkJoin, of, startWith, switchMap, tap } from 'rxjs';
-import { Doctor, Patient } from '../appointment.models';
+import { AuthService } from '../../../auth/auth.service';
+import { Icon } from '../../../shared/icon';
+import { errorText, localDate } from '../../../shared/api.service';
+import { Router, RouterLink } from '@angular/router';
+import { catchError, combineLatest, of, startWith, switchMap, tap } from 'rxjs';
+import { Doctor } from '../appointment.models';
+import { PatientPicker } from '../../patients/patient-picker';
+import { patientComplete, PatientProfile } from '../../patients/patient.api';
 import { AppointmentService } from '../appointment.service';
 
 @Component({
   selector: 'app-appointment-form',
-  imports: [ReactiveFormsModule],
+  imports: [ReactiveFormsModule, RouterLink, Icon, PatientPicker],
   templateUrl: './appointment-form.html',
   styleUrl: './appointment-form.css',
 })
 export class AppointmentForm implements OnInit {
   private readonly service = inject(AppointmentService);
   private readonly router = inject(Router);
+  readonly auth=inject(AuthService);
+  readonly patientError=signal('');
+  readonly profile=signal<PatientProfile|null>(null);
+  readonly selfReady=signal(false);
+  readonly doctorError=signal('');
+  readonly busySlots=signal<string[]>([]);
 
   protected readonly form = inject(FormBuilder).nonNullable.group({
     patientId: ['', Validators.required],
@@ -26,10 +37,9 @@ export class AppointmentForm implements OnInit {
   });
 
   // today as YYYY-MM-DD, in local time
-  protected readonly today = new Date().toLocaleDateString('en-CA');
+  protected readonly today = localDate();
 
   protected readonly doctors = signal<Doctor[]>([]);
-  protected readonly patients = signal<Patient[]>([]);
   protected readonly slots = signal<string[] | null>(null);
   protected readonly error = signal('');
   protected readonly saving = signal(false);
@@ -46,6 +56,7 @@ export class AppointmentForm implements OnInit {
         tap(() => {
           this.form.controls.time.setValue('');
           this.slots.set(null);
+          this.busySlots.set([]);
           this.error.set('');
         }),
         switchMap(([doctor, day]) => {
@@ -61,37 +72,33 @@ export class AppointmentForm implements OnInit {
         }),
         takeUntilDestroyed(),
       )
-      .subscribe((availability) => this.slots.set(availability?.free ?? null));
+      .subscribe((availability) => {this.slots.set(availability?.free ?? null);this.busySlots.set(availability?.busy??[]);});
   }
 
-  ngOnInit(): void {
-    forkJoin({
-      doctors: this.service.getDoctors(),
-      patients: this.service.getPatients(),
-    }).subscribe({
-      next: ({ doctors, patients }) => {
-        this.doctors.set(doctors);
-        this.patients.set(patients);
-      },
-      error: (error: Error) => this.error.set(this.describe(error)),
-    });
+  ngOnInit(): void { this.loadOptions(); }
+  loadOptions(){
+    this.doctorError.set('');this.patientError.set('');
+    this.service.getDoctors().subscribe({next:d=>this.doctors.set(d),error:(e:Error)=>this.doctorError.set(this.describe(e))});
+    if(this.auth.isPatient){this.selfReady.set(false);this.form.controls.patientId.setValue('');this.service.getMyProfile().subscribe({next:p=>{this.profile.set(p);if(patientComplete(p)){this.form.controls.patientId.setValue(String(p.id));this.selfReady.set(true);}else this.patientError.set('Complétez votre profil avant de réserver.');},error:(e:Error)=>this.patientError.set(this.describe(e))});}
+
   }
 
   protected save(): void {
-    if (this.form.invalid) {
+    if (!this.auth.canBook || (this.auth.isPatient&&!this.selfReady()) || this.form.invalid || this.saving() || !this.slots()?.includes(this.form.controls.time.value)) {
       return;
     }
     const { patientId, doctorId, date, time, reason } = this.form.getRawValue();
     this.saving.set(true);
     this.error.set('');
 
-    this.service
-      .create({ patientId, doctorId, dateTime: `${date}T${time}:00`, reason: reason.trim() })
+    const payload={doctorId,dateTime:`${date}T${time}:00`,reason:reason.trim()};
+    const request=this.auth.isPatient?this.service.createForMe(payload):this.service.create({...payload,patientId});
+    request
       .subscribe({
         next: () => this.router.navigateByUrl('/appointments'),
         error: (error: Error) => {
           this.saving.set(false);
-          this.error.set(this.describe(error));
+          this.error.set(errorText(error,true));
         },
       });
   }
@@ -102,17 +109,17 @@ export class AppointmentForm implements OnInit {
     }
     switch (error.status) {
       case 0:
-        return 'The gateway cannot be reached.';
+        return 'Le Gateway ne répond pas.';
       case 400:
-        return 'Check the date and time: they must be in the future.';
+        return 'Vérifiez la date et l’heure : elles doivent être futures.';
       case 403:
-        return 'You are not allowed to do this.';
+        return 'Action non autorisée.';
       case 404:
-        return 'The patient or the doctor was not found.';
+        return 'Patient ou médecin introuvable.';
       case 409:
-        return 'This time slot has just been taken. Choose another one.';
+        return 'Le créneau a été pris. Choisissez un autre horaire.';
       default:
-        return `Request failed (error ${error.status}).`;
+        return `Requête échouée (erreur ${error.status}).`;
     }
   }
 }

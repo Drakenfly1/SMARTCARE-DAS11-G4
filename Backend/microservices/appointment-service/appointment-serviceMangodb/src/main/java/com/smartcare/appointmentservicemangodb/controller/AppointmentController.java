@@ -5,6 +5,7 @@ import com.smartcare.appointmentservicemangodb.model.Appointment;
 import com.smartcare.appointmentservicemangodb.producer.AppointmentProducer;
 import com.smartcare.appointmentservicemangodb.repository.AppointmentRepository;
 import com.smartcare.appointmentservicemangodb.repository.DoctorRepository;
+import com.smartcare.appointmentservicemangodb.service.DoctorProfileService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -19,6 +20,7 @@ import java.time.LocalTime;
 import java.util.ArrayList;
 
 import com.smartcare.appointmentservicemangodb.model.Doctor;
+import com.smartcare.appointmentservicemangodb.event.AppointmentEventType;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Criteria;
@@ -38,6 +40,7 @@ public class AppointmentController {
     private static final List<String> ACTIVE = List.of("SCHEDULED", "CONFIRMED");
     private final AppointmentRepository repository;
     private final DoctorRepository doctorRepository;
+    private final DoctorProfileService doctorProfileService;
     private final PatientClient patientClient;
     private final AppointmentProducer appointmentProducer;
     private final MongoTemplate mongoTemplate;
@@ -48,7 +51,19 @@ public class AppointmentController {
     @GetMapping
     public List<Appointment> getAll(@RequestParam(required = false) String patientId,
                                     @RequestParam(required = false) String doctorId,
-                                    @RequestParam(required = false) String status) {
+                                    @RequestParam(required = false) String status,
+                                    Authentication auth, @AuthenticationPrincipal Jwt jwt) {
+        if (!hasRole(auth, "admin")) {
+            if (hasRole(auth, "doctor")) {
+                String ownDoctor = doctorProfileService.getOrCreate(jwt).getId();
+                if (doctorId != null && !ownDoctor.equals(doctorId)) forbidden();
+                doctorId = ownDoctor;
+            } else {
+                String ownPatient = currentPatientId();
+                if (patientId != null && !ownPatient.equals(patientId)) forbidden();
+                patientId = ownPatient;
+            }
+        }
         Query query = new Query();
         if (patientId != null) query.addCriteria(Criteria.where("patientId").is(patientId));
         if (doctorId != null) query.addCriteria(Criteria.where("doctorId").is(doctorId));
@@ -59,11 +74,26 @@ public class AppointmentController {
     @PreAuthorize("hasRole('doctor')")
     @GetMapping("/my")
     public List<Appointment> my(@AuthenticationPrincipal Jwt jwt) {
-        Doctor doctor = doctorRepository.findByEmail(jwt.getClaimAsString("email"))
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND, "No doctor profile for this account"));
+        Doctor doctor = doctorProfileService.getOrCreate(jwt);
         return repository.findByDoctorIdOrderByDateTime(doctor.getId());
     }
+    @PreAuthorize("hasRole('user')")
+    @GetMapping("/me")
+    public List<Appointment> myPatientAppointments() {
+        Query query = new Query(Criteria.where("patientId").is(currentPatientId()));
+        query.with(Sort.by("dateTime"));
+        return mongoTemplate.find(query, Appointment.class);
+    }
+
+    @PreAuthorize("hasRole('user')")
+    @PostMapping("/me")
+    @ResponseStatus(HttpStatus.CREATED)
+    public Appointment bookForMyself(@RequestBody Appointment appointment) {
+        // Never accept a caller-supplied patient ID for self-booking.
+        appointment.setPatientId(currentPatientId(true));
+        return saveAppointment(appointment);
+    }
+
     @PreAuthorize("hasAnyRole('admin','user','doctor')")
     @GetMapping("/availability")
     public Map<String, Object> availability(
@@ -95,16 +125,25 @@ public class AppointmentController {
 
     @PreAuthorize("hasAnyRole('admin','user','doctor')")
     @GetMapping("/{id}")
-    public ResponseEntity<Appointment> getById(@PathVariable String id) {
-        return repository.findById(id)
-                .map(ResponseEntity::ok)
-                .orElse(ResponseEntity.notFound().build());
+    public ResponseEntity<Appointment> getById(@PathVariable String id,
+                                               Authentication auth, @AuthenticationPrincipal Jwt jwt) {
+        Appointment appointment = repository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Appointment not found"));
+        checkAccess(appointment, auth, jwt);
+        return ResponseEntity.ok(appointment);
     }
 
     @PreAuthorize("hasAnyRole('admin','user')")
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public Appointment create(@RequestBody Appointment appointment) {
+    public Appointment create(@RequestBody Appointment appointment, Authentication auth) {
+        if (!hasRole(auth, "admin") && !currentPatientId(true).equals(appointment.getPatientId())) {
+            forbidden();
+        }
+        return saveAppointment(appointment);
+    }
+
+    private Appointment saveAppointment(Appointment appointment) {
         // 1. local rules first (no network call)
         if (appointment.getDateTime() == null
                 || appointment.getDateTime().isBefore(LocalDateTime.now())) {
@@ -132,11 +171,12 @@ public class AppointmentController {
         appointment.setStatus("SCHEDULED");
         Appointment saved = repository.save(appointment);
 
-        appointmentProducer.sendNotification(
-                "patient " + saved.getPatientId()
+        /*appointmentProducer.sendNotification(
+                "New appointment: patient " + saved.getPatientId()
                         + " with doctor " + saved.getDoctorId()
                         + " on " + saved.getDateTime());
-
+*/
+        appointmentProducer.sendNotification(AppointmentEventType.APPOINTMENT_CREATED, saved);
         return saved;
     }
 
@@ -152,6 +192,8 @@ public class AppointmentController {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "A " + existing.getStatus() + " appointment cannot be modified");
         }
+        boolean rescheduled = changes.getDateTime() != null
+                && !changes.getDateTime().equals(existing.getDateTime());
         if (changes.getDateTime() != null) {
             if (changes.getDateTime().isBefore(LocalDateTime.now())) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "dateTime must be in the future");
@@ -166,7 +208,11 @@ public class AppointmentController {
         if (changes.getReason() != null) {
             existing.setReason(changes.getReason());
         }
-        return repository.save(existing);
+        Appointment saved = repository.save(existing);
+        if (rescheduled) {
+            appointmentProducer.sendNotification(AppointmentEventType.APPOINTMENT_RESCHEDULED, saved);
+        }
+        return saved;
     }
 
     @PreAuthorize("hasRole('admin')")
@@ -181,7 +227,10 @@ public class AppointmentController {
 
     @PreAuthorize("hasAnyRole('admin','user','doctor')")
     @PatchMapping("/{id}/cancel")
-    public Appointment cancel(@PathVariable String id) {
+    public Appointment cancel(@PathVariable String id, Authentication auth, @AuthenticationPrincipal Jwt jwt) {
+        Appointment appointment = repository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Appointment not found"));
+        checkAccess(appointment, auth, jwt);
         return changeStatus(id, List.of("SCHEDULED", "CONFIRMED"), "CANCELLED");
     }
 
@@ -209,8 +258,51 @@ public class AppointmentController {
                     "Cannot change status from " + appointment.getStatus() + " to " + newStatus);
         }
         appointment.setStatus(newStatus);
-        return repository.save(appointment);
+        Appointment saved = repository.save(appointment);
+        AppointmentEventType eventType = switch (newStatus) {
+            case "CONFIRMED" -> AppointmentEventType.APPOINTMENT_CONFIRMED;
+            case "CANCELLED" -> AppointmentEventType.APPOINTMENT_CANCELLED;
+            case "DONE" -> AppointmentEventType.APPOINTMENT_COMPLETED;
+            default -> throw new IllegalArgumentException("Unsupported appointment status: " + newStatus);
+        };
+        appointmentProducer.sendNotification(eventType, saved);
+        return saved;
     }
+    private String currentPatientId() {
+        return currentPatientId(false);
+    }
+
+    private String currentPatientId(boolean requireComplete) {
+        var profile = patientClient.getMyPatient();
+        if (profile == null || profile.id() == null || profile.id() <= 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Invalid patient profile");
+        }
+        if (requireComplete && !profile.complete()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Complete the patient profile before booking");
+        }
+        return String.valueOf(profile.id());
+    }
+
+    private boolean hasRole(Authentication auth, String role) {
+        return auth != null && auth.getAuthorities().stream()
+                .anyMatch(a -> a.getAuthority().equals("ROLE_" + role));
+    }
+
+    private void checkAccess(Appointment appointment, Authentication auth, Jwt jwt) {
+        if (hasRole(auth, "admin")) return;
+        if (hasRole(auth, "doctor")) {
+            if (!doctorProfileService.getOrCreate(jwt).getId().equals(appointment.getDoctorId())) forbidden();
+        } else if (hasRole(auth, "user")) {
+            if (!currentPatientId().equals(appointment.getPatientId())) forbidden();
+        } else {
+            forbidden();
+        }
+    }
+
+    private void forbidden() {
+        throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Access to this appointment is forbidden");
+    }
+
     private void checkDoctorOwnsIt(String appointmentId, Authentication auth, Jwt jwt) {
         boolean isAdmin = auth.getAuthorities().stream()
                 .anyMatch(a -> a.getAuthority().equals("ROLE_admin"));
@@ -219,8 +311,7 @@ public class AppointmentController {
         }
         Appointment appointment = repository.findById(appointmentId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Appointment not found"));
-        Doctor doctor = doctorRepository.findByEmail(jwt.getClaimAsString("email"))
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "No doctor profile for this account"));
+        Doctor doctor = doctorProfileService.getOrCreate(jwt);
         if (!doctor.getId().equals(appointment.getDoctorId())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "This appointment belongs to another doctor");
         }

@@ -24,17 +24,17 @@ public class Patient {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(name = "first_name", nullable = false, length = 100)
+    @Column(name = "first_name", length = 100)
     private String firstName;
 
-    @Column(name = "last_name", nullable = false, length = 100)
+    @Column(name = "last_name", length = 100)
     private String lastName;
 
-    @Column(name = "birth_date", nullable = false)
+    @Column(name = "birth_date")
     private LocalDate birthDate;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 10)
+    @Column(length = 10)
     private Gender gender;
 
     @Column(length = 30)
@@ -46,8 +46,11 @@ public class Patient {
     @Column(length = 500)
     private String address;
 
-    @Column(name = "national_id", nullable = false, length = 50)
+    @Column(name = "national_id", length = 50)
     private String nationalId;
+
+    @Column(name = "keycloak_subject", unique = true, length = 100)
+    private String keycloakSubject;
 
     @Column(name = "insurance_provider", length = 150)
     private String insuranceProvider;
@@ -134,6 +137,14 @@ public class Patient {
 
     public void setNationalId(String nationalId) {
         this.nationalId = nationalId;
+    }
+
+    public String getKeycloakSubject() {
+        return keycloakSubject;
+    }
+
+    public void setKeycloakSubject(String keycloakSubject) {
+        this.keycloakSubject = keycloakSubject;
     }
 
     public String getInsuranceProvider() {

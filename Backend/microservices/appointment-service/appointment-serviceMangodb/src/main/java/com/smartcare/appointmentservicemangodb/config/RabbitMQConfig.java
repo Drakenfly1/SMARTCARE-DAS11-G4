@@ -11,6 +11,6 @@ public class RabbitMQConfig {
 
     @Bean
     public Queue appointmentQueue() {
-        return new Queue(APPOINTMENT_QUEUE, true); // durable
+        return new Queue(APPOINTMENT_QUEUE, true);
     }
 }

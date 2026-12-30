@@ -41,7 +41,10 @@ public class SecurityConfig {
                         .hasAnyRole("PHARMACIEN", "RESPONSABLE_PHARMACIE", "GATEWAY_READ")
                         .requestMatchers(HttpMethod.HEAD, "/api/medications", "/api/medications/instance")
                         .hasAnyRole("PHARMACIEN", "RESPONSABLE_PHARMACIE", "GATEWAY_READ")
-                        .requestMatchers(HttpMethod.GET, "/api/dispensations/prescriptions/*/verification")
+                        .requestMatchers(HttpMethod.GET, "/api/dispensations/prescriptions/*/verification",
+                                "/api/dispensations", "/api/dispensations/*")
+                        .hasAnyRole("PHARMACIEN", "RESPONSABLE_PHARMACIE")
+                        .requestMatchers(HttpMethod.POST, "/api/dispensations/prescriptions/*/dispense")
                         .hasAnyRole("PHARMACIEN", "RESPONSABLE_PHARMACIE")
                         .requestMatchers(HttpMethod.GET, "/api/categories", "/api/categories/**", "/api/stocks/alerts", "/api/stocks/settings")
                         .hasRole("RESPONSABLE_PHARMACIE")

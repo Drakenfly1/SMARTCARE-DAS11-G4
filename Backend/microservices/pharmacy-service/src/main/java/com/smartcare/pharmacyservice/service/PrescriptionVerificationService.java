@@ -21,16 +21,21 @@ public class PrescriptionVerificationService {
     }
 
     public PrescriptionVerification verify(UUID id) {
+        PrescriptionSummary prescription = getSummary(id);
+        boolean current = "ISSUED".equals(prescription.status())
+                && prescription.validUntil() != null
+                && !prescription.validUntil().isBefore(LocalDate.now());
+        return new PrescriptionVerification(id, prescription.reference(), prescription.status(),
+                prescription.validUntil(), current);
+    }
+
+    public PrescriptionSummary getSummary(UUID id) {
         try {
             PrescriptionSummary prescription = client.getPrescription(id);
             if (prescription == null || !id.equals(prescription.id()) || prescription.status() == null) {
                 throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Invalid ePrescription response");
             }
-            boolean current = "ISSUED".equals(prescription.status())
-                    && prescription.validUntil() != null
-                    && !prescription.validUntil().isBefore(LocalDate.now());
-            return new PrescriptionVerification(id, prescription.reference(), prescription.status(),
-                    prescription.validUntil(), current);
+            return prescription;
         } catch (DecodeException e) {
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Invalid ePrescription response");
         } catch (FeignException e) {

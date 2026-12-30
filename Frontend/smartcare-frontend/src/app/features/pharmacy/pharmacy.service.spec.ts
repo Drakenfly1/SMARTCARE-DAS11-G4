@@ -36,7 +36,7 @@ describe('PharmacyService', () => {
       next: () => {
         throw new Error('Expected an error');
       },
-      error: (e) => expect(e.message).toContain('did not return a list'),
+      error: (e) => expect(e.message).toContain('liste valide'),
     });
     http.expectOne('/api/stocks').flush({ degraded: true });
   });
@@ -46,7 +46,7 @@ describe('PharmacyService', () => {
       next: () => {
         throw new Error('Expected a 403');
       },
-      error: (e) => expect(pharmacyError(e, true)).toContain('permission'),
+      error: (e) => expect(pharmacyError(e, true)).toContain('rôle requis'),
     });
     http.expectOne('/api/stocks').flush(null, { status: 403, statusText: 'Forbidden' });
   });

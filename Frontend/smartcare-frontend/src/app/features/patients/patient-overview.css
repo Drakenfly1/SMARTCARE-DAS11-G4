@@ -1,0 +1,13 @@
+.patient-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}
+.patient-metrics a{text-decoration:none;color:inherit}
+.patient-metric{font-size:clamp(22px,2.2vw,34px)}
+.patient-dashboard{display:grid;grid-template-columns:1.45fr 1fr;gap:18px;margin-top:20px}
+.entry-copy{flex:1;min-width:0;overflow-wrap:anywhere}
+.date-tile{display:grid;place-items:center;padding:8px 13px;border-radius:12px;background:var(--primary-light);min-width:48px}
+.date-tile strong{font-size:18px;line-height:1.2}
+@media(max-width:960px){.patient-dashboard{grid-template-columns:1fr}.patient-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.patient-metrics{grid-template-columns:1fr}}
+.patient-welcome{display:flex;align-items:center;gap:18px;padding:25px 27px;margin:0 0 21px;border-radius:17px;color:#fff;background:linear-gradient(110deg,#1d5aaa 0%,#246cc7 62%,#387fda 100%);box-shadow:0 8px 24px #1a50981a}
+.patient-welcome-icon{display:grid;place-items:center;background:#ffffff24;border:1px solid #ffffff38;border-radius:18px;width:61px;height:61px;flex:none}.patient-welcome-icon sc-icon{width:32px;height:32px}.patient-welcome-copy{flex:1;min-width:0}.patient-welcome-copy h2{color:#fff;font-size:21px;margin-bottom:5px}.patient-welcome-copy p{color:#e3efff;font-size:13px}.patient-welcome .button{background:#fff;color:#225eae;border-color:#fff}
+.patient-api-notice{display:flex;align-items:flex-start;gap:12px}.patient-api-notice>div{flex:1}.patient-api-notice>sc-icon{width:20px;margin-top:2px}.patient-api-notice p{font-size:12px;margin-top:4px}.patient-dashboard>.card{min-height:245px}
+@media(max-width:620px){.patient-welcome{padding:19px;flex-wrap:wrap;gap:12px}.patient-welcome-copy{min-width:calc(100% - 77px)}.patient-welcome .button{width:100%}.patient-api-notice{flex-wrap:wrap}.patient-dashboard>.card{min-height:0}}

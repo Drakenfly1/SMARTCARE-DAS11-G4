@@ -7,17 +7,23 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.Optional;
+
 public interface PatientRepository extends JpaRepository<Patient, Long> {
 
     boolean existsByNationalId(String nationalId);
 
     boolean existsByNationalIdAndIdNot(String nationalId, Long id);
 
+    Optional<Patient> findByKeycloakSubject(String keycloakSubject);
+
     @Query("""
             select p from Patient p
             where (:name is null
                 or lower(p.firstName) like lower(concat('%', :name, '%'))
-                or lower(p.lastName) like lower(concat('%', :name, '%')))
+                or lower(p.lastName) like lower(concat('%', :name, '%'))
+                or lower(concat(concat(coalesce(p.firstName, ''), ' '), coalesce(p.lastName, ''))) like lower(concat('%', :name, '%'))
+                or lower(concat(concat(coalesce(p.lastName, ''), ' '), coalesce(p.firstName, ''))) like lower(concat('%', :name, '%')))
               and (:nationalId is null
                 or lower(p.nationalId) like lower(concat('%', :nationalId, '%')))
             """)

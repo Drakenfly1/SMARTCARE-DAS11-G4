@@ -1,6 +1,6 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Observable, map } from 'rxjs';
+import { Observable, map, timeout } from 'rxjs';
 import { config } from '../../config';
 import {
   Category,
@@ -15,19 +15,19 @@ import {
 
 export function pharmacyError(error: unknown, write = false): string {
   if (error instanceof HttpErrorResponse) {
-    if (error.status === 401) return 'Your session expired. Log in again.';
-    if (error.status === 403) return 'You do not have permission for this operation.';
+    if (error.status === 401) return 'Session expirée ou jeton refusé.';
+    if (error.status === 403) return 'Vous ne disposez pas du rôle requis.';
     if (error.status === 409)
-      return 'Conflict: duplicate reference, existing stock or insufficient quantity.';
-    if (error.status === 404) return 'The requested record no longer exists.';
-    if (error.status === 400) return 'Invalid data. Check the required fields and quantities.';
+      return 'Conflit : référence en double, stock existant ou quantité insuffisante.';
+    if (error.status === 404) return 'Enregistrement introuvable.';
+    if (error.status === 400) return 'Données invalides. Vérifiez les champs et quantités.';
     if (error.status === 0 || error.status >= 500) {
       return write
-        ? 'The operation could not be confirmed. Refresh the data before retrying.'
-        : 'Pharmacy Service is unavailable. Check the gateway and backend, then retry.';
+        ? 'Résultat non confirmé. Actualisez avant de réessayer.'
+        : 'MS4 indisponible. Vérifiez le Gateway et le backend.';
     }
   }
-  return error instanceof Error ? error.message : 'An unexpected error occurred.';
+  return write?'Résultat non confirmé. Actualisez avant de réessayer.':error instanceof Error ? error.message : 'Erreur inattendue.';
 }
 
 @Injectable({ providedIn: 'root' })
@@ -46,6 +46,12 @@ export class PharmacyService {
   }
   alerts() {
     return this.list<Stock>('stocks/alerts');
+  }
+  settings() {
+    return this.http.get<{notificationPrefix:string}>(this.api+'/stocks/settings').pipe(timeout(18000),map(body=>{
+      if(!body||typeof body.notificationPrefix!=='string')throw new Error('Configuration MS4 indisponible.');
+      return body;
+    }));
   }
   movements() {
     return this.list<StockMovement>('stock-movements');
@@ -72,8 +78,9 @@ export class PharmacyService {
 
   private list<T>(path: string): Observable<T[]> {
     return this.http.get<T[]>(this.api + '/' + path).pipe(
+      timeout(18000),
       map((body) => {
-        if (!Array.isArray(body)) throw new Error('Pharmacy Service did not return a list.');
+        if (!Array.isArray(body)) throw new Error('MS4 n’a pas retourné de liste valide.');
         return body;
       }),
     );
@@ -85,9 +92,10 @@ export class PharmacyService {
       ? this.http.put<T>(url + '/' + encodeURIComponent(id), input)
       : this.http.post<T>(url, input);
     return response.pipe(
+      timeout(18000),
       map((body) => {
         if (!body || typeof body !== 'object' || 'degraded' in body) {
-          throw new Error('The operation could not be confirmed. Refresh before retrying.');
+          throw new Error('Opération non confirmée. Actualisez avant de réessayer.');
         }
         return body;
       }),
@@ -96,9 +104,10 @@ export class PharmacyService {
 
   private remove(path: string, id: string): Observable<void> {
     return this.http.delete<unknown>(this.api + '/' + path + '/' + encodeURIComponent(id)).pipe(
+      timeout(18000),
       map((body) => {
         if (body && typeof body === 'object' && 'degraded' in body) {
-          throw new Error('Deletion could not be confirmed. Refresh before retrying.');
+          throw new Error('Suppression non confirmée. Actualisez avant de réessayer.');
         }
       }),
     );

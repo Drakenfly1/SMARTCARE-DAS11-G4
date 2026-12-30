@@ -1,5 +1,7 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { Icon } from '../../shared/icon';
 import { FormsModule, NgForm } from '@angular/forms';
 import { firstValueFrom, Observable } from 'rxjs';
 import { AuthService } from '../../auth/auth.service';
@@ -14,7 +16,7 @@ import {
 } from './pharmacy.models';
 import { PharmacyService, pharmacyError } from './pharmacy.service';
 
-type Tab = 'medications' | 'stocks' | 'movements' | 'categories' | 'alerts';
+type Tab = 'medications' | 'stocks' | 'movements' | 'categories' | 'alerts' | 'settings';
 type Editor = 'medication' | 'category' | 'stock' | 'movement' | null;
 const emptyMedication = (): MedicationInput => ({
   name: '',
@@ -29,7 +31,7 @@ const emptyMedication = (): MedicationInput => ({
 
 @Component({
   selector: 'app-pharmacy',
-  imports: [FormsModule, DatePipe, DecimalPipe],
+  imports: [FormsModule, DatePipe, DecimalPipe, RouterLink, Icon],
   templateUrl: './pharmacy.html',
   styleUrl: './pharmacy.css',
 })
@@ -37,13 +39,16 @@ export class Pharmacy implements OnInit {
   protected readonly auth = inject(AuthService);
   private readonly service = inject(PharmacyService);
   readonly tabs: { id: Tab; label: string; manager?: boolean }[] = [
-    { id: 'medications', label: 'Medications' },
-    { id: 'stocks', label: 'Inventory' },
-    { id: 'movements', label: 'Stock history' },
-    { id: 'categories', label: 'Categories', manager: true },
-    { id: 'alerts', label: 'Stock alerts', manager: true },
+    { id: 'medications', label: 'Médicaments' },
+    { id: 'stocks', label: 'Inventaire' },
+    { id: 'movements', label: 'Mouvements' },
+    { id: 'categories', label: 'Catégories', manager: true },
+    { id: 'alerts', label: 'Alertes de stock', manager: true },
+    { id: 'settings', label: 'Paramètres', manager: true },
   ];
   readonly tab = signal<Tab>('medications');
+  readonly notificationPrefix=signal('');
+  readonly lowCount = computed(()=>this.stocks().filter(s=>s.quantity<=s.minimumQuantity).length);
   readonly medications = signal<Medication[]>([]);
   readonly categories = signal<Category[]>([]);
   readonly stocks = signal<Stock[]>([]);
@@ -80,7 +85,7 @@ export class Pharmacy implements OnInit {
   }
 
   selectTab(tab: Tab): void {
-    if (this.busy() || (['categories', 'alerts'].includes(tab) && !this.auth.canManagePharmacy))
+    if (this.busy() || (['categories', 'alerts', 'settings'].includes(tab) && !this.auth.canManagePharmacy))
       return;
     this.tab.set(tab);
     this.cancel();
@@ -94,6 +99,11 @@ export class Pharmacy implements OnInit {
     this.loading.set(true);
     this.error.set('');
     try {
+      if (tab==='settings') {
+        const response=await firstValueFrom(this.service.settings());
+        if(version===this.requestVersion)this.notificationPrefix.set(response.notificationPrefix);
+        return;
+      }
       const medications =
         tab !== 'categories' ? firstValueFrom(this.service.medications()) : Promise.resolve([]);
       const categories =
@@ -131,7 +141,7 @@ export class Pharmacy implements OnInit {
   }
   categoryName(id: string | null): string {
     if (!id) return '—';
-    return this.categories().find((c) => c.id === id)?.name ?? 'Assigned';
+    return this.categories().find((c) => c.id === id)?.name ?? 'Attribuée';
   }
   openMedication(m?: Medication): void {
     if (!this.auth.canManagePharmacy) return;
@@ -197,38 +207,38 @@ export class Pharmacy implements OnInit {
         categoryId: this.medication.categoryId || null,
       };
       if (!input.name || !input.reference || input.price === null || input.price < 0) {
-        this.actionError.set('Enter a name, reference and non-negative price.');
+        this.actionError.set('Saisissez un nom, une référence et un prix positif ou nul.');
         return;
       }
-      await this.execute(this.service.saveMedication(input, this.editingId), 'Medication saved.');
+      await this.execute(this.service.saveMedication(input, this.editingId), 'Médicament enregistré.');
     } else if (editor === 'category') {
       const input = { ...this.category, name: this.category.name.trim() };
       if (!input.name) {
-        this.actionError.set('Enter a category name.');
+        this.actionError.set('Saisissez un nom de catégorie.');
         return;
       }
-      await this.execute(this.service.saveCategory(input, this.editingId), 'Category saved.');
+      await this.execute(this.service.saveCategory(input, this.editingId), 'Catégorie enregistrée.');
     } else if (editor === 'stock') {
       if (
         !this.stock.medicationId ||
         !Number.isInteger(this.stock.minimumQuantity) ||
         this.stock.minimumQuantity < 0
       ) {
-        this.actionError.set('Select a medication and enter a non-negative whole number.');
+        this.actionError.set('Sélectionnez un médicament et une quantité entière positive ou nulle.');
         return;
       }
       await this.execute(
         this.service.createStock(this.stock),
-        'Stock record created at quantity zero.',
+        'Stock créé à quantité zéro.',
       );
     } else if (editor === 'movement' && this.selectedStock && this.auth.canAccessPharmacy) {
       const { quantity, reason } = this.movement;
       if (!Number.isInteger(quantity) || quantity < 1 || !reason.trim() || !this.auth.username) {
-        this.actionError.set('Enter a positive whole quantity and a reason.');
+        this.actionError.set('Saisissez une quantité entière positive et un motif.');
         return;
       }
       if (this.movementType === 'exit' && quantity > this.selectedStock.quantity) {
-        this.actionError.set('Insufficient stock.');
+        this.actionError.set('Stock insuffisant.');
         return;
       }
       await this.execute(
@@ -237,18 +247,18 @@ export class Pharmacy implements OnInit {
           reason: reason.trim(),
           performedBy: this.auth.username,
         }),
-        'Stock movement recorded.',
+        'Mouvement enregistré.',
       );
     }
   }
   deleteMedication(m: Medication): void {
-    if (this.auth.canManagePharmacy && !this.busy() && window.confirm('Delete ' + m.name + '?')) {
-      void this.execute(this.service.deleteMedication(m.id), 'Medication deleted.');
+    if (this.auth.canManagePharmacy && !this.busy() && window.confirm('Supprimer ' + m.name + '?')) {
+      void this.execute(this.service.deleteMedication(m.id), 'Médicament supprimé.');
     }
   }
   deleteCategory(c: Category): void {
-    if (this.auth.canManagePharmacy && !this.busy() && window.confirm('Delete ' + c.name + '?')) {
-      void this.execute(this.service.deleteCategory(c.id), 'Category deleted.');
+    if (this.auth.canManagePharmacy && !this.busy() && window.confirm('Supprimer ' + c.name + '?')) {
+      void this.execute(this.service.deleteCategory(c.id), 'Catégorie supprimée.');
     }
   }
 

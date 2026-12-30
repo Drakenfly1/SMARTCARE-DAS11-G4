@@ -1,57 +1,13 @@
-<div class="page-header">
-  <h1>New appointment</h1>
-</div>
-
-<form class="card form" [formGroup]="form" (ngSubmit)="save()">
-  <label>
-    Patient
-    <select formControlName="patientId">
-      <option value="">Choose a patient</option>
-      @for (patient of patients(); track patient.id) {
-        <option [value]="patient.id">{{ patient.firstName }} {{ patient.lastName }}</option>
-      }
-    </select>
-  </label>
-
-  <label>
-    Doctor
-    <select formControlName="doctorId">
-      <option value="">Choose a doctor</option>
-      @for (doctor of doctors(); track doctor.id) {
-        <option [value]="doctor.id">
-          Dr {{ doctor.firstName }} {{ doctor.lastName }} - {{ doctor.specialty }}
-        </option>
-      }
-    </select>
-  </label>
-
-  <label>
-    Date
-    <input type="date" formControlName="date" [min]="today" />
-  </label>
-
-  <label>
-    Time
-    <select formControlName="time">
-      <option value="">Choose a time</option>
-      @for (slot of slots(); track slot) {
-        <option [value]="slot">{{ slot }}</option>
-      }
-    </select>
-  </label>
-
-  @if (slots()?.length === 0) {
-    <p>No free time on this day.</p>
-  }
-
-  <label>
-    Reason
-    <input type="text" formControlName="reason" maxlength="200" />
-  </label>
-
-  @if (error()) {
-    <p class="error">{{ error() }}</p>
-  }
-
-  <button type="submit" class="primary" [disabled]="form.invalid || saving()">Book</button>
-</form>
+<div class="page-header"><div><h1>Nouveau rendez-vous</h1><p>Choisissez un médecin, une date et un créneau disponible.</p></div><a class="button" routerLink="/appointments">Retour à l’agenda</a></div>
+<div class="grid-two"><form class="card form" [formGroup]="form" (ngSubmit)="save()"><div><h2>Informations de consultation</h2><p class="small muted">Le patient doit exister dans MS1.</p></div>
+@if(patientError()){<p class="warning-banner">{{patientError()}} <button type="button" (click)="loadOptions()">Réessayer</button></p>}
+@if(doctorError()){<p class="error-banner">{{doctorError()}} <button type="button" (click)="loadOptions()">Réessayer</button></p>}
+@if(auth.isPatient){<div class="info-banner"><strong>Mon dossier</strong><p>{{profile()?.firstName}} {{profile()?.lastName}}</p>@if(!selfReady()){<a routerLink="/my-profile">Compléter mon profil</a>}</div>}@else{<app-patient-picker [value]="form.controls.patientId.value" (valueChange)="form.controls.patientId.setValue($event)" [disabled]="saving()"/>}
+<label>Médecin<select formControlName="doctorId"><option value="">Choisir un médecin</option>@for(d of doctors();track d.id){<option [value]="d.id">Dr {{d.firstName}} {{d.lastName}} — {{d.specialty}}</option>}</select></label>
+<label>Date<input type="date" formControlName="date" [min]="today"></label>
+<label>Créneau disponible<select formControlName="time"><option value="">Choisir un horaire</option>@for(s of slots();track s){<option [value]="s">{{s}}</option>}</select></label>
+<label>Motif<textarea formControlName="reason" maxlength="200" rows="3"></textarea></label>@if(error()){<p class="error-banner">{{error()}}</p>}
+<button type="submit" class="primary" [disabled]="form.invalid||saving()||(auth.isPatient&&!selfReady())||!slots()?.includes(form.controls.time.value)">{{saving()?'Réservation…':'Réserver le rendez-vous'}}</button></form>
+<section class="card panel availability"><div class="section-heading"><div><h2>Disponibilités du médecin</h2><p>Horaire retourné par MS2</p></div><span class="kpi-icon"><sc-icon name="calendar"/></span></div>
+@if(slots()!==null){<div class="slot-grid">@for(s of slots();track s){<button [class.selected]="form.controls.time.value===s" (click)="form.controls.time.setValue(s)" type="button">{{s}}</button>}@for(s of busySlots();track s){<button disabled type="button" class="occupied">{{s}}</button>}</div>@if(slots()?.length===0){<p class="warning-banner">Aucun créneau libre pour cette date.</p>}<p class="small muted spaced">Les créneaux grisés sont occupés. La disponibilité est vérifiée à nouveau par le serveur lors de la réservation.</p>}@else{<div class="empty-state"><sc-icon name="calendar"/><h3>Sélectionnez un médecin et une date</h3><p>Les créneaux disponibles s’afficheront ici.</p></div>}
+<p class="info-banner">MS1 vérifie le patient, MS2 réserve le rendez-vous, puis le service peut publier un événement de notification.</p></section></div>

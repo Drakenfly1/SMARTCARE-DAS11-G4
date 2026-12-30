@@ -1,0 +1,26 @@
+:host{display:block;min-width:0}.patient-picker{position:relative;min-width:0}
+.patient-search-controls{display:grid;grid-template-columns:145px minmax(0,1fr);gap:8px}
+.patient-search-controls select{font-size:12px;width:100%}
+.search-field{position:relative;display:flex;align-items:center;min-width:0}
+.search-field>sc-icon{position:absolute;left:12px;color:#6590be;pointer-events:none}
+.search-field input{width:100%;padding-left:40px;padding-right:42px}
+.picker-toggle{position:absolute;right:4px;width:35px;min-height:34px;padding:4px;background:transparent;border:0;color:#57779c}
+.picker-popup{margin-top:8px;border:1px solid #d3e1f1;box-shadow:0 12px 30px #163d6c15;background:white;border-radius:12px;overflow:hidden}
+.picker-results{max-height:310px;overflow:auto;padding:4px}
+.picker-caption{font-size:11px;font-weight:750;color:#607c9d;padding:10px 13px;background:#f5f8fc;border-bottom:1px solid #e4edf7}
+.picker-result{display:flex;width:100%;align-items:center;justify-content:flex-start;text-align:left;gap:11px;border:0;background:white;padding:9px;border-radius:8px;white-space:normal;min-height:62px}
+.picker-result:hover:not(:disabled),.picker-result.highlighted{background:#eaf3ff}
+.patient-avatar{display:grid;place-items:center;background:#e0edff;border:1px solid #d4e4fa;color:#2564b8;border-radius:12px;width:41px;height:41px;flex:none;font-size:12px;font-weight:800}
+.result-copy,.selected-copy{flex:1;min-width:0;display:grid;gap:3px;overflow-wrap:anywhere}
+.result-copy strong,.selected-copy strong{font-weight:800;font-size:14px;color:#203d62}
+.result-copy small,.selected-copy small{font-size:11px;color:#657d97;font-weight:500}
+.picker-result>sc-icon{margin-left:auto;color:#5280b3}
+.picker-status{display:flex;align-items:center;gap:8px;padding:16px;color:#60758e;font-size:12px;flex-wrap:wrap}
+.picker-pagination{border-top:1px solid #e4edf7;padding:8px 12px;display:flex;align-items:center;gap:6px;color:#617995;font-size:11px}
+.picker-pagination span{margin-right:auto}.picker-pagination button{padding:4px;min-height:31px;width:31px}
+.selected-patient{display:flex;align-items:center;gap:12px;padding:14px;background:#f1f7ff;border:1px solid #cddff8;border-radius:12px}
+.selection-check{display:flex;align-items:center;gap:5px;font-size:11px;color:#256943;font-weight:700}.selection-check sc-icon{width:15px;height:15px}
+.change-patient{min-height:34px;padding:6px 10px;font-size:12px}
+.spinner{width:15px;height:15px;flex:none;border:2px solid #d6e5f9;border-top-color:#1764d8;border-radius:50%;animation:spin .7s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
+@media(max-width:660px){.patient-search-controls{grid-template-columns:1fr}.selected-patient{flex-wrap:wrap}.selection-check{display:none}}
+@media(prefers-reduced-motion:reduce){.spinner{animation:none}}

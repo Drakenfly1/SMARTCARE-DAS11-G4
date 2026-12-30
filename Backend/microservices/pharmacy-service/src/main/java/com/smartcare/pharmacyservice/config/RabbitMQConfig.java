@@ -9,13 +9,16 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.scheduling.annotation.EnableScheduling;
 
 @Configuration(proxyBeanMethods = false)
+@EnableScheduling
 @ConditionalOnProperty(name = "smartcare.messaging.enabled", havingValue = "true")
 public class RabbitMQConfig {
     public static final String EXCHANGE = "smartcare.events";
     public static final String STOCK_QUEUE = "pharmacy.stock.events";
     public static final String STOCK_PATTERN = "pharmacy.stock.#";
+    public static final String DISPENSED_KEY = "pharmacy.prescription.dispensed";
 
     @Bean
     TopicExchange smartcareExchange() {

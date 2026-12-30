@@ -1,18 +1,19 @@
 <section class="pharmacy">
   <div class="page-header pharmacy-heading">
     <div>
-      <h1>Pharmacy</h1>
-      <p class="muted">Medication catalog and inventory operations</p>
+      <h1>Pharmacie</h1>
+      <p class="muted">Catalogue des médicaments, inventaire et opérations de stock · MS4</p>
     </div>
     <div class="heading-actions">
+      <a class="button secondary" routerLink="/dispensations"><sc-icon name="box"/>Délivrances</a>
       <span class="access-label">{{
-        auth.canManagePharmacy ? 'Pharmacy manager' : 'Pharmacist'
+        auth.canManagePharmacy ? 'Responsable pharmacie' : 'Pharmacien'
       }}</span>
-      <button type="button" (click)="load()" [disabled]="loading() || busy()">Refresh</button>
+      <button type="button" (click)="load()" [disabled]="loading() || busy()">Actualiser</button>
     </div>
   </div>
 
-  <nav class="pharmacy-tabs" aria-label="Pharmacy sections">
+  <nav class="pharmacy-tabs" aria-label="Sections de la pharmacie">
     @for (item of tabs; track item.id) {
       @if (!item.manager || auth.canManagePharmacy) {
         <button
@@ -41,32 +42,32 @@
         <h2>
           @switch (currentEditor) {
             @case ('medication') {
-              {{ editingId ? 'Edit medication' : 'Add medication' }}
+              {{ editingId ? 'Modifier le médicament' : 'Ajouter un médicament' }}
             }
             @case ('category') {
-              {{ editingId ? 'Edit category' : 'Add category' }}
+              {{ editingId ? 'Modifier la catégorie' : 'Ajouter une catégorie' }}
             }
             @case ('stock') {
-              Create inventory record
+              Créer un stock
             }
             @case ('movement') {
-              {{ movementType === 'entry' ? 'Stock entry' : 'Stock exit' }}
+              {{ movementType === 'entry' ? 'Entrée en stock' : 'Sortie de stock' }}
             }
           }
         </h2>
-        <button type="button" (click)="cancel()" [disabled]="busy()">Cancel</button>
+        <button type="button" (click)="cancel()" [disabled]="busy()">Fermer</button>
       </div>
       <form #form="ngForm" (ngSubmit)="save(form)" class="editor-form">
         @switch (currentEditor) {
           @case ('medication') {
-            <label>Name <input name="name" [(ngModel)]="medication.name" required /></label>
+            <label>Nom <input name="name" [(ngModel)]="medication.name" required /></label>
             <label
-              >Reference <input name="reference" [(ngModel)]="medication.reference" required
+              >Référence <input name="reference" [(ngModel)]="medication.reference" required
             /></label>
-            <label>Dosage <input name="dosage" [(ngModel)]="medication.dosage" /></label>
-            <label>Unit <input name="unit" [(ngModel)]="medication.unit" /></label>
+            <label>Posologie <input name="dosage" [(ngModel)]="medication.dosage" /></label>
+            <label>Unité <input name="unit" [(ngModel)]="medication.unit" /></label>
             <label
-              >Unit price
+              >Prix unitaire
               <input
                 name="price"
                 type="number"
@@ -82,7 +83,7 @@
             <label
               >Category
               <select name="categoryId" [(ngModel)]="medication.categoryId">
-                <option [ngValue]="null">No category</option>
+                <option [ngValue]="null">Sans catégorie</option>
                 @for (c of categories(); track c.id) {
                   <option [ngValue]="c.id">{{ c.name }}</option>
                 }
@@ -94,7 +95,7 @@
             </label>
           }
           @case ('category') {
-            <label>Name <input name="categoryName" [(ngModel)]="category.name" required /></label>
+            <label>Nom <input name="categoryName" [(ngModel)]="category.name" required /></label>
             <label class="wide"
               >Description
               <textarea
@@ -106,16 +107,16 @@
           }
           @case ('stock') {
             <label
-              >Medication
+              >Médicament
               <select name="medicationId" [(ngModel)]="stock.medicationId" required>
-                <option value="">Select a medication</option>
+                <option value="">Sélectionner un médicament</option>
                 @for (m of availableMedications(); track m.id) {
                   <option [value]="m.id">{{ m.name }} — {{ m.reference }}</option>
                 }
               </select>
             </label>
             <label
-              >Minimum quantity
+              >Seuil minimal
               <input
                 name="minimumQuantity"
                 type="number"
@@ -124,16 +125,16 @@
                 [(ngModel)]="stock.minimumQuantity"
                 required
             /></label>
-            <p class="muted wide">Initial quantity is zero. Record an entry to add inventory.</p>
+            <p class="muted wide">La quantité initiale est nulle. Enregistrez une entrée pour alimenter le stock.</p>
           }
           @case ('movement') {
             @if (selectedStock; as s) {
               <p class="muted wide">
-                {{ medicationName(s.medicationId) }} · Available: {{ s.quantity }} · Operator:
+                {{ medicationName(s.medicationId) }} · Disponible : {{ s.quantity }} · Opérateur :
                 {{ auth.username }}
               </p>
               <label
-                >Quantity
+                >Quantité
                 <input
                   name="quantity"
                   type="number"
@@ -144,7 +145,7 @@
                   required
               /></label>
               <label class="wide"
-                >Reason
+                >Motif
                 <textarea name="reason" rows="3" [(ngModel)]="movement.reason" required></textarea>
               </label>
             }
@@ -152,7 +153,7 @@
         }
         <div class="wide form-actions">
           <button type="submit" class="primary" [disabled]="busy() || form.invalid">
-            {{ busy() ? 'Saving…' : 'Save' }}
+            {{ busy() ? 'Enregistrement…' : 'Enregistrer' }}
           </button>
         </div>
       </form>
@@ -160,30 +161,30 @@
   }
 
   @if (loading()) {
-    <div class="card empty-state" role="status">Loading pharmacy data…</div>
+    <div class="card empty-state" role="status">Chargement des données…</div>
   } @else if (error()) {
     <div class="card empty-state" role="alert">
       <p class="error">{{ error() }}</p>
-      <button type="button" (click)="load()">Retry</button>
+      <button type="button" (click)="load()">Réessayer</button>
     </div>
   } @else {
     @switch (tab()) {
       @case ('medications') {
         <div class="section-heading">
           <h2>
-            Medication catalog <span class="count">{{ medications().length }}</span>
+            Catalogue des médicaments <span class="count">{{ medications().length }}</span>
           </h2>
           <div class="heading-actions">
             <input
               type="search"
-              aria-label="Search medications"
-              placeholder="Name, reference or dosage"
+              aria-label="Rechercher un médicament"
+              placeholder="Nom, référence ou dosage"
               [ngModel]="query()"
               (ngModelChange)="query.set($event)"
             />
             @if (auth.canManagePharmacy) {
               <button type="button" class="primary" (click)="openMedication()" [disabled]="busy()">
-                + Add medication
+                + Ajouter un médicament
               </button>
             }
           </div>
@@ -192,11 +193,11 @@
           <table>
             <thead>
               <tr>
-                <th>Medication</th>
-                <th>Reference</th>
-                <th>Category</th>
-                <th>Unit price</th>
-                <th>Expires</th>
+                <th>Médicament</th>
+                <th>Référence</th>
+                <th>Catégorie</th>
+                <th>Prix unitaire</th>
+                <th>Expiration</th>
                 @if (auth.canManagePharmacy) {
                   <th>Actions</th>
                 }
@@ -218,7 +219,7 @@
                     <td>
                       <div class="actions">
                         <button type="button" (click)="openMedication(m)" [disabled]="busy()">
-                          Edit
+                          Modifier
                         </button>
                         <button
                           type="button"
@@ -226,7 +227,7 @@
                           (click)="deleteMedication(m)"
                           [disabled]="busy()"
                         >
-                          Delete
+                          Supprimer
                         </button>
                       </div>
                     </td>
@@ -234,7 +235,7 @@
                 </tr>
               } @empty {
                 <tr>
-                  <td [attr.colspan]="auth.canManagePharmacy ? 6 : 5">No medications found.</td>
+                  <td [attr.colspan]="auth.canManagePharmacy ? 6 : 5">Aucun médicament trouvé.</td>
                 </tr>
               }
             </tbody>
@@ -244,17 +245,17 @@
       @case ('categories') {
         <div class="section-heading">
           <h2>
-            Categories <span class="count">{{ categories().length }}</span>
+            Catégories <span class="count">{{ categories().length }}</span>
           </h2>
           <button type="button" class="primary" (click)="openCategory()" [disabled]="busy()">
-            + Add category
+            + Ajouter une catégorie
           </button>
         </div>
         <div class="card table-card">
           <table>
             <thead>
               <tr>
-                <th>Name</th>
+                <th>Nom</th>
                 <th>Description</th>
                 <th>Actions</th>
               </tr>
@@ -269,7 +270,7 @@
                   <td>
                     <div class="actions">
                       <button type="button" (click)="openCategory(c)" [disabled]="busy()">
-                        Edit
+                        Modifier
                       </button>
                       <button
                         type="button"
@@ -277,14 +278,14 @@
                         (click)="deleteCategory(c)"
                         [disabled]="busy()"
                       >
-                        Delete
+                        Supprimer
                       </button>
                     </div>
                   </td>
                 </tr>
               } @empty {
                 <tr>
-                  <td colspan="3">No categories yet.</td>
+                  <td colspan="3">Aucune catégorie.</td>
                 </tr>
               }
             </tbody>
@@ -294,7 +295,7 @@
       @case ('stocks') {
         <div class="section-heading">
           <h2>
-            Inventory <span class="count">{{ stocks().length }}</span>
+            Inventaire <span class="count">{{ stocks().length }}</span>
           </h2>
           @if (auth.canManagePharmacy) {
             <button
@@ -303,7 +304,7 @@
               (click)="openStock()"
               [disabled]="busy() || availableMedications().length === 0"
             >
-              + Create stock
+              + Créer un stock
             </button>
           }
         </div>
@@ -311,10 +312,10 @@
           <table>
             <thead>
               <tr>
-                <th>Medication</th>
-                <th>Quantity</th>
-                <th>Minimum</th>
-                <th>Updated</th>
+                <th>Médicament</th>
+                <th>Quantité</th>
+                <th>Seuil</th>
+                <th>Mise à jour</th>
                 <th>Actions</th>
               </tr>
             </thead>
@@ -324,47 +325,50 @@
                   <td>
                     <strong>{{ medicationName(s.medicationId) }}</strong>
                   </td>
-                  <td>{{ s.quantity }}</td>
+                  <td><strong>{{ s.quantity }}</strong> <span [class]="'badge '+(s.quantity <= s.minimumQuantity?'pending':'ok')">{{s.quantity <= s.minimumQuantity?'Stock faible':'Suffisant'}}</span></td>
                   <td>{{ s.minimumQuantity }}</td>
                   <td>{{ s.lastUpdated | date: 'dd/MM/yyyy HH:mm' }}</td>
                   <td>
                     <div class="actions">
                       <button type="button" (click)="openMovement(s, 'entry')" [disabled]="busy()">
-                        + Entry
+                        + Entrée
                       </button>
                       <button
                         type="button"
                         (click)="openMovement(s, 'exit')"
                         [disabled]="busy() || s.quantity === 0"
                       >
-                        − Exit
+                        − Sortie
                       </button>
                     </div>
                   </td>
                 </tr>
               } @empty {
                 <tr>
-                  <td colspan="5">No inventory records yet.</td>
+                  <td colspan="5">Aucun stock enregistré.</td>
                 </tr>
               }
             </tbody>
           </table>
         </div>
       }
+      @case ('settings') {
+        <section class="card panel"><h2>Configuration des notifications</h2><p class="muted small">Paramètre de MS4, synchronisé avec le serveur de configuration.</p><dl class="detail-grid"><div><dt>Préfixe configuré</dt><dd>{{notificationPrefix()||'—'}}</dd></div></dl><p class="info-banner">Lecture seule : la modification se fait dans la configuration backend, pas dans le navigateur.</p></section>
+      }
       @case ('alerts') {
         <div class="section-heading">
           <h2>
-            Low stock alerts <span class="count">{{ stocks().length }}</span>
+            Alertes de stock faible <span class="count">{{ stocks().length }}</span>
           </h2>
         </div>
         <div class="card table-card">
           <table>
             <thead>
               <tr>
-                <th>Medication</th>
-                <th>Quantity</th>
-                <th>Minimum</th>
-                <th>Status</th>
+                <th>Médicament</th>
+                <th>Quantité</th>
+                <th>Seuil</th>
+                <th>Statut</th>
               </tr>
             </thead>
             <tbody>
@@ -377,13 +381,13 @@
                   <td>{{ s.minimumQuantity }}</td>
                   <td>
                     <span class="badge cancelled">{{
-                      s.quantity === 0 ? 'Out of stock' : 'Low stock'
+                      s.quantity === 0 ? 'Rupture' : 'Stock faible'
                     }}</span>
                   </td>
                 </tr>
               } @empty {
                 <tr>
-                  <td colspan="4">No low stock alerts.</td>
+                  <td colspan="4">Aucune alerte.</td>
                 </tr>
               }
             </tbody>
@@ -393,7 +397,7 @@
       @case ('movements') {
         <div class="section-heading">
           <h2>
-            Stock history <span class="count">{{ movements().length }}</span>
+            Mouvements de stock <span class="count">{{ movements().length }}</span>
           </h2>
         </div>
         <div class="card table-card">
@@ -401,11 +405,11 @@
             <thead>
               <tr>
                 <th>Date</th>
-                <th>Medication</th>
+                <th>Médicament</th>
                 <th>Type</th>
-                <th>Quantity</th>
-                <th>Reason</th>
-                <th>Operator</th>
+                <th>Quantité</th>
+                <th>Motif</th>
+                <th>Opérateur</th>
               </tr>
             </thead>
             <tbody>
@@ -429,7 +433,7 @@
                 </tr>
               } @empty {
                 <tr>
-                  <td colspan="6">No stock movements yet.</td>
+                  <td colspan="6">Aucun mouvement.</td>
                 </tr>
               }
             </tbody>

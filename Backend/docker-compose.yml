@@ -1,6 +1,8 @@
-# Local development stack — Pharmacy branch.
-# Build the Java jars first (see Backend/README.md).
+# SmartCare - Integrated local development stack
+# Build Java jars before building Docker images.
+
 services:
+
   mongo:
     image: mongo:8.0
     command: ["mongod", "--replSet", "rs0", "--bind_ip_all"]
@@ -9,7 +11,6 @@ services:
     volumes:
       - pharmacy_mongo_data:/data/db
     healthcheck:
-      # A single-node replica set is needed for the existing Mongo transactions.
       test:
         - CMD
         - mongosh
@@ -23,6 +24,36 @@ services:
       timeout: 10s
       retries: 30
       start_period: 10s
+
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: eprescription_db
+      POSTGRES_USER: ${POSTGRES_USER:-smartcare}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in Backend/.env}
+    volumes:
+      - eprescription_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+
+  rabbitmq:
+    image: rabbitmq:3-management
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-smartcare}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD in Backend/.env}
+    ports:
+      - "127.0.0.1:5673:5672"
+      - "127.0.0.1:15673:15672"
+    volumes:
+      - pharmacy_rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
 
   keycloak:
     image: quay.io/keycloak/keycloak:26.8.3
@@ -50,10 +81,8 @@ services:
     ports:
       - "127.0.0.1:8010:8888"
     environment:
-      CONFIG_SERVER_PROFILE: ${CONFIG_SERVER_PROFILE:-native}
+      CONFIG_SERVER_PROFILE: native
       CONFIG_SEARCH_LOCATIONS: file:/config/
-      CONFIG_GIT_URI: ${CONFIG_GIT_URI:-https://github.com/Drakenfly1/SMARTCARE-DAS11-G4.git}
-      CONFIG_GIT_LABEL: ${CONFIG_GIT_LABEL:-microserv4-pharmacyService}
     volumes:
       - ./config-server/config:/config:ro
     healthcheck:
@@ -62,6 +91,80 @@ services:
       timeout: 5s
       retries: 15
       start_period: 20s
+
+  appointment-service:
+    build: ./microservices/appointment-service/appointment-serviceMangodb
+    image: smartcare-appointment:local
+    ports:
+      - "127.0.0.1:8085:8085"
+    depends_on:
+      mongo:
+        condition: service_healthy
+      config-server:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      eureka-server:
+        condition: service_started
+      keycloak:
+        condition: service_started
+    environment:
+      APPOINTMENT_PORT: "8085"
+      SPRING_PROFILES_ACTIVE: docker
+      CONFIG_SERVER_URL: http://config-server:8888
+      SPRING_CONFIG_IMPORT: configserver:http://config-server:8888
+      APPOINTMENT_MONGODB_URI: mongodb://mongo:27017/appointment_db?replicaSet=rs0
+
+      EUREKA_URL: http://eureka-server:8761/eureka/
+
+      RABBITMQ_ENABLED: "true"
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: "5672"
+      RABBITMQ_USER: ${RABBITMQ_USER:-smartcare}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD in Backend/.env}
+
+      KEYCLOAK_ISSUER_URI: http://localhost:9090/realms/SmartCare_Realm
+      KEYCLOAK_JWK_SET_URI: http://keycloak:9090/realms/SmartCare_Realm/protocol/openid-connect/certs
+
+  e-prescription-service:
+    build: ./microservices/e-prescription-service
+    image: smartcare-eprescription:local
+    ports:
+      - "127.0.0.1:8083:8083"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      config-server:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      eureka-server:
+        condition: service_started
+      keycloak:
+        condition: service_started
+    environment:
+      EPRESCRIPTION_PORT: "8083"
+      SPRING_PROFILES_ACTIVE: docker,secured
+      SPRING_CONFIG_IMPORT: configserver:http://config-server:8888
+
+      DB_URL: jdbc:postgresql://postgres:5432/eprescription_db
+      DB_USER: ${POSTGRES_USER:-smartcare}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in Backend/.env}
+
+      EUREKA_URL: http://eureka-server:8761/eureka/
+      EUREKA_INSTANCE_PREFER_IP_ADDRESS: "true"
+      EUREKA_INSTANCE_HOSTNAME: e-prescription-service
+
+      RABBITMQ_ENABLED: "true"
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: "5672"
+      RABBITMQ_USER: ${RABBITMQ_USER:-smartcare}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD in Backend/.env}
+
+      PATIENT_CHECK_ENABLED: "false"
+
+      KEYCLOAK_ISSUER_URI: http://localhost:9090/realms/SmartCare_Realm
+      KEYCLOAK_JWK_SET_URI: http://keycloak:9090/realms/SmartCare_Realm/protocol/openid-connect/certs
 
   pharmacy-service:
     build: ./microservices/pharmacy-service
@@ -83,14 +186,18 @@ services:
       PHARMACY_PORT: "8074"
       SPRING_PROFILES_ACTIVE: docker
       SPRING_CONFIG_IMPORT: configserver:http://config-server:8888
+
       RABBITMQ_ENABLED: "true"
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_PORT: "5672"
       RABBITMQ_USER: ${RABBITMQ_USER:-smartcare}
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD in Backend/.env}
+
       MONGODB_URI: mongodb://mongo:27017/pharmacy_db?replicaSet=rs0
+
       EUREKA_URL: http://eureka-server:8761/eureka/
       EUREKA_INSTANCE_PREFER_IP_ADDRESS: "true"
+
       KEYCLOAK_ISSUER_URI: http://localhost:9090/realms/SmartCare_Realm
       KEYCLOAK_JWK_SET_URI: http://keycloak:9090/realms/SmartCare_Realm/protocol/openid-connect/certs
 
@@ -103,6 +210,10 @@ services:
       eureka-server:
         condition: service_started
       keycloak:
+        condition: service_started
+      appointment-service:
+        condition: service_started
+      e-prescription-service:
         condition: service_started
       pharmacy-service:
         condition: service_started
@@ -128,24 +239,8 @@ services:
       keycloak:
         condition: service_started
 
-  # Messaging and Spring Cloud Bus for Pharmacy.
-  rabbitmq:
-    image: rabbitmq:3-management
-    environment:
-      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-smartcare}
-      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD in Backend/.env}
-    ports:
-      - "127.0.0.1:5673:5672"
-      - "127.0.0.1:15673:15672"
-    volumes:
-      - pharmacy_rabbitmq_data:/var/lib/rabbitmq
-    healthcheck:
-      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
-      interval: 10s
-      timeout: 5s
-      retries: 10
-
 volumes:
   pharmacy_mongo_data:
   pharmacy_keycloak_data:
   pharmacy_rabbitmq_data:
+  eprescription_postgres_data:

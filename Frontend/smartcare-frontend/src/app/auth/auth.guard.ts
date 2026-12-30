@@ -11,6 +11,8 @@ export const authGuard: CanActivateFn = (route, state) => {
     return false;
   }
 
+  const permission = route.data['permission'] as 'canReadPrescriptions' | 'canReadPatients' | 'canAccessAppointments' | 'canAccessPharmacy' | 'canAnalyze' | 'isPatient' | 'canBook' | 'canAccessSupervision' | undefined;
+  if (permission && !auth[permission]) return router.parseUrl('/');
   // a route can list the roles that may open it
   const roles: string[] | undefined = route.data['roles'];
   if (roles && !roles.some((role) => auth.hasRole(role, route.data['rolesClient']))) {

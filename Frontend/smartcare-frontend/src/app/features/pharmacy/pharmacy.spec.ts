@@ -1,3 +1,4 @@
+import { provideRouter } from '@angular/router';
 import { TestBed } from '@angular/core/testing';
 import { of } from 'rxjs';
 import { AuthService } from '../../auth/auth.service';
@@ -26,6 +27,7 @@ describe('Pharmacy roles and views', () => {
     TestBed.configureTestingModule({
       imports: [Pharmacy],
       providers: [
+        provideRouter([]),
         { provide: AuthService, useValue: auth },
         { provide: PharmacyService, useValue: service },
       ],
@@ -40,8 +42,8 @@ describe('Pharmacy roles and views', () => {
     await fixture.whenStable();
     const text = fixture.nativeElement.textContent as string;
     expect(text).toContain('Example');
-    expect(text).not.toContain('Add medication');
-    expect(text).not.toContain('Stock alerts');
+    expect(text).not.toContain('Ajouter un médicament');
+    expect(text).not.toContain('Alertes de stock');
     expect(service.categories).not.toHaveBeenCalled();
     fixture.componentInstance.selectTab('categories');
     expect(fixture.componentInstance.tab()).toBe('medications');
@@ -58,12 +60,12 @@ describe('Pharmacy roles and views', () => {
     await fixture.componentInstance.load();
     fixture.detectChanges();
     await fixture.whenStable();
-    expect(fixture.nativeElement.textContent).toContain('Entry');
-    expect(fixture.nativeElement.textContent).not.toContain('Create stock');
+    expect(fixture.nativeElement.textContent).toContain('Entrée');
+    expect(fixture.nativeElement.textContent).not.toContain('Créer un stock');
     fixture.componentInstance.openMovement(fixture.componentInstance.stocks()[0], 'entry');
     fixture.detectChanges();
     await fixture.whenStable();
-    expect(fixture.nativeElement.textContent).toContain('Operator: amine');
+    expect(fixture.nativeElement.textContent).toContain('Opérateur : amine');
   });
 
   it('enables manager catalog and alerts controls', async () => {
@@ -73,8 +75,8 @@ describe('Pharmacy roles and views', () => {
     await fixture.componentInstance.load();
     fixture.detectChanges();
     await fixture.whenStable();
-    expect(fixture.nativeElement.textContent).toContain('Add medication');
-    expect(fixture.nativeElement.textContent).toContain('Stock alerts');
+    expect(fixture.nativeElement.textContent).toContain('Ajouter un médicament');
+    expect(fixture.nativeElement.textContent).toContain('Alertes de stock');
     expect(service.categories).toHaveBeenCalled();
   });
 });

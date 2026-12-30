@@ -1,0 +1,12 @@
+<div class="page-header"><div><h1>Mes notifications</h1><p>Historique des changements de mes rendez-vous</p></div><button (click)="load(page)" [disabled]="loading()"><sc-icon name="refresh"/>Actualiser</button></div>
+@if(error()){<p class="error-banner" role="alert">{{error()}}</p>}
+@if(loading()){<div class="card empty-state">Chargement…</div>}
+@else if(data();as d){
+  <div class="card panel">
+    <div class="section-heading"><h2>Activité récente</h2><span class="badge">{{d.totalElements}} événement(s)</span></div>
+    @for(e of d.content;track e.eventId){
+      <div class="line-item"><span class="kpi-icon"><sc-icon name="bell"/></span><div style="flex:1;min-width:0"><strong>{{eventName(e.type)}}</strong><p class="small muted">Consultation : {{e.appointmentDateTime|date:'dd/MM/yyyy à HH:mm'}}</p><p class="small muted">Reçu le {{e.receivedAt|date:'dd/MM/yyyy à HH:mm'}}</p></div><span [class]="'badge '+eventTone(e.type)">{{e.appointmentDateTime|date:'HH:mm'}}</span></div>
+    }@empty{<div class="empty-state"><sc-icon name="bell"/><h3>Aucune notification</h3><p>Les événements de vos rendez-vous apparaîtront ici.</p><a class="button primary spaced" routerLink="/appointments">Mes rendez-vous</a></div>}
+    <div class="pagination"><span>Page {{page+1}} / {{d.totalPages||1}}</span><div class="actions"><button (click)="load(page-1)" [disabled]="page===0">Précédent</button><button (click)="load(page+1)" [disabled]="page+1>=d.totalPages">Suivant</button></div></div>
+  </div>
+}
