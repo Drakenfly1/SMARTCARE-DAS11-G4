@@ -63,7 +63,7 @@ class AnalyticsTests(unittest.TestCase):
                 "totalAppointments": 29,
                 "appointmentStatuses": {"SCHEDULED":1,"CONFIRMED":0,"DONE":28,"CANCELLED":0,"OTHER":0},
                 "dailyCompleted": {(today-timedelta(days=n)).isoformat():1 for n in range(1,29)},
-                "historyDays":28,"hasFullHistory":True},
+                "historyDays":28,"hasFullHistory":True,"historyHours":10,"completedLast10Hours":7},
             "/api/prescriptions/analytics/summary":{"totalPrescriptions": 12},
             "/api/stocks/analytics/summary":{"totalStocks":2,"lowStocks":1},
             "/api/dispensations/analytics/summary":{"totalDispensations":900,"topMedications":[{"name":"Example","quantity":1832}]},
@@ -81,7 +81,7 @@ class AnalyticsTests(unittest.TestCase):
             self.assertEqual(d["lowStocks"],1)
             self.assertEqual(d["totalDispensations"],900)
             self.assertEqual(d["topMedications"],[{"name":"Example","quantity":1832}])
-            self.assertEqual(d["forecast"]["estimatedNext7Days"],7)
+            self.assertEqual(d["forecast"]["estimatedNext10Hours"],7)
             self.assertTrue(all(s["status"]=="ok" for s in d["sources"].values()))
             self.assertNotIn("privateName", str(d))
 

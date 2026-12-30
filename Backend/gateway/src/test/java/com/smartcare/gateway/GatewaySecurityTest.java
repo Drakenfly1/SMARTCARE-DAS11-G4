@@ -41,6 +41,12 @@ class GatewaySecurityTest {
                 response.write(body);
             }
         });
+        pharmacy.createContext("/openapi/pharmacy", exchange -> {
+            byte[] body = "{\"openapi\":\"3.0.3\",\"paths\":{}}".getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().set("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, body.length);
+            try (var response = exchange.getResponseBody()) { response.write(body); }
+        });
         pharmacy.start();
         registry.add("PHARMACY_SERVICE_URL", () -> "http://127.0.0.1:" + pharmacy.getAddress().getPort());
     }
@@ -86,6 +92,13 @@ class GatewaySecurityTest {
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(response.getBody()).isEqualTo("[]");
         assertThat(get("denied").getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    void gatewayProxiesOpenApiWithoutToken() {
+        ResponseEntity<String> response = client.getForEntity("/openapi/pharmacy", String.class);
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getBody()).contains("openapi");
     }
 
     @Test

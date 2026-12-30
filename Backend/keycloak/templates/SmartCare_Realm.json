@@ -3,10 +3,10 @@
   "enabled": true,
   "displayName": "SmartCare",
   "sslRequired": "external",
-  "registrationAllowed": false,
+  "registrationAllowed": true,
   "bruteForceProtected": true,
   "loginWithEmailAllowed": true,
-  "loginTheme": "smartcare",
+  "loginTheme": "smartcare-ocean",
   "accessTokenLifespan": 300,
   "roles": {
     "realm": [
@@ -21,6 +21,25 @@
       },
       {
         "name": "ADMIN"
+      },
+      {
+        "name": "SMART_ANALYTICS_READ",
+        "description": "Lecture technique des agrégats hospitaliers uniquement"
+      },
+      {
+        "name": "default-roles-smartcare_realm",
+        "composite": true,
+        "clientRole": false,
+        "composites": {
+          "realm": [
+            "PATIENT"
+          ],
+          "client": {
+            "appointment-service": [
+              "user"
+            ]
+          }
+        }
       }
     ],
     "client": {
@@ -284,6 +303,39 @@
           }
         }
       ]
+    },
+    {
+      "clientId": "smartcare-analytics",
+      "name": "SmartCare Analytics",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${SMARTCARE_ANALYTICS_CLIENT_SECRET}",
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "fullScopeAllowed": true,
+      "defaultClientScopes": [
+        "basic",
+        "roles",
+        "profile",
+        "email"
+      ],
+      "protocolMappers": [
+        {
+          "name": "pharmacy-service-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "pharmacy-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
     }
   ],
   "users": [
@@ -340,6 +392,41 @@
           "doctor"
         ]
       }
+    },
+    {
+      "username": "service-account-smartcare-analytics",
+      "enabled": true,
+      "serviceAccountClientId": "smartcare-analytics",
+      "realmRoles": [
+        "SMART_ANALYTICS_READ"
+      ]
+    },
+    {
+      "username": "service-account-gateway",
+      "enabled": true,
+      "serviceAccountClientId": "gateway",
+      "clientRoles": {
+        "pharmacy-service": [
+          "gateway_read"
+        ]
+      }
+    },
+    {
+      "username": "admin",
+      "enabled": true,
+      "realmRoles": [
+        "ADMIN"
+      ],
+      "clientRoles": {
+        "appointment-service": [
+          "admin"
+        ]
+      }
     }
-  ]
+  ],
+  "defaultRole": {
+    "name": "default-roles-smartcare_realm",
+    "composite": true,
+    "clientRole": false
+  }
 }

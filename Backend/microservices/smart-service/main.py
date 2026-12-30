@@ -2,6 +2,7 @@
 import asyncio
 import logging
 import os
+import socket
 from contextlib import asynccontextmanager, suppress
 from datetime import date, datetime, timedelta, timezone
 from typing import Annotated
@@ -15,11 +16,12 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 PORT = int(os.getenv("PORT", "8090"))
 HOST = os.getenv("HOST", "127.0.0.1")
 INSTANCE_HOST = os.getenv("EUREKA_INSTANCE_HOST", "127.0.0.1")
-INSTANCE_IP = os.getenv("EUREKA_INSTANCE_IP", "127.0.0.1")
+INSTANCE_IP = os.getenv("EUREKA_INSTANCE_IP") or socket.gethostbyname(INSTANCE_HOST)
 EUREKA_URL = os.getenv("EUREKA_URL", "http://localhost:8761/eureka/").rstrip("/")
 GATEWAY_URL = os.getenv("SMARTCARE_GATEWAY_URL", "http://localhost:8000").rstrip("/")
 ISSUER = os.getenv("KEYCLOAK_ISSUER_URI", "http://localhost:9090/realms/SmartCare_Realm").rstrip("/")
 JWKS = os.getenv("KEYCLOAK_JWK_SET_URI", ISSUER + "/protocol/openid-connect/certs")
+TOKEN_URL = os.getenv("KEYCLOAK_TOKEN_URL", ISSUER + "/protocol/openid-connect/token")
 CLIENTS = {v.strip() for v in os.getenv("SMARTCARE_ALLOWED_CLIENTS", "smartcare-frontend").split(",") if v.strip()}
 AUDIENCE = os.getenv("SMARTCARE_REQUIRED_AUDIENCE", "").strip()
 INSTANCE_ID = f"{INSTANCE_HOST}:smart-service:{PORT}"
@@ -175,7 +177,7 @@ async def technical_token():
         raise HTTPException(503, "Analytics technical account not configured")
     try:
         async with httpx.AsyncClient(timeout=4, trust_env=False, follow_redirects=False) as client:
-            response = await client.post(ISSUER + "/protocol/openid-connect/token",
+            response = await client.post(TOKEN_URL,
                                          auth=(ANALYTICS_CLIENT, secret),
                                          data={"grant_type": "client_credentials"})
             response.raise_for_status()
@@ -337,7 +339,7 @@ def instance(auth: Annotated[tuple, Depends(authenticate)]):
     return {"service": "smart-service", "port": str(PORT)}
 
 
-@app.get("/health")
+@app.get("/health", include_in_schema=False)
 def health():
     return {"status": "UP", "eurekaRegistered": app.state.registered if hasattr(app.state, "registered") else False}
 
