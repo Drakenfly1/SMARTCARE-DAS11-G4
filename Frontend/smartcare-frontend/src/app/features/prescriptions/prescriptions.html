@@ -1,0 +1,75 @@
+<div class="page-header">
+  <h1>Prescriptions</h1>
+  <div class="actions">
+    <button type="button" (click)="load()" [disabled]="loading()">Refresh</button>
+    @if (canWrite) {
+      <button type="button" class="primary" (click)="showForm.set(!showForm())">
+        {{ showForm() ? 'Close' : '+ Add new prescription' }}
+      </button>
+    }
+  </div>
+</div>
+
+@if (error()) {
+  <p class="error">{{ error() }}</p>
+}
+
+@if (showForm()) {
+  <form class="card rx" #form="ngForm" (ngSubmit)="create()">
+    <label>Patient
+      <select name="patient" [(ngModel)]="patientId" required>
+        @for (patient of patients(); track patient.id) {
+          <option [value]="'' + patient.id">{{ patient.firstName }} {{ patient.lastName }}</option>
+        }
+      </select>
+    </label>
+    <label>Medication code <input name="code" [(ngModel)]="item.medicationId" required placeholder="MED-1" /></label>
+    <label>Medication <input name="med" [(ngModel)]="item.medicationName" required /></label>
+    <label>Dosage <input name="dosage" [(ngModel)]="item.dosage" required placeholder="500 mg" /></label>
+    <label>Frequency <input name="frequency" [(ngModel)]="item.frequency" required placeholder="3 times a day" /></label>
+    <label>Days <input type="number" min="1" name="days" [(ngModel)]="item.durationDays" required /></label>
+    <label>Quantity <input type="number" min="1" name="quantity" [(ngModel)]="item.quantity" required /></label>
+    <label>Notes <input name="notes" [(ngModel)]="notes" /></label>
+    <button type="submit" class="primary" [disabled]="form.invalid || busy()">Save draft</button>
+  </form>
+}
+
+@if (loading()) {
+  <p>Loading...</p>
+} @else {
+  <div class="card table-card">
+    <table>
+      <thead>
+        <tr><th>Reference</th><th>Patient</th><th>Medication</th><th>Valid until</th><th>Status</th><th>Actions</th></tr>
+      </thead>
+      <tbody>
+        @for (p of prescriptions(); track p.id) {
+          <tr>
+            <td>{{ p.reference }}</td>
+            <td>{{ patientName(p.patientId) }}</td>
+            <td>
+              @for (line of p.items; track $index) {
+                <div>{{ line.medicationName }}, {{ line.dosage }}, {{ line.frequency }}</div>
+              }
+            </td>
+            <td>{{ p.validUntil ? (p.validUntil | date: 'dd/MM/yyyy') : '' }}</td>
+            <td><span class="badge" [class]="p.status.toLowerCase()">{{ p.status }}</span></td>
+            <td>
+              <div class="actions">
+                @if (canWrite && p.status === 'DRAFT') {
+                  <button type="button" (click)="issue(p)" [disabled]="busy()">Issue</button>
+                  <button type="button" class="danger" (click)="remove(p)" [disabled]="busy()">Delete</button>
+                }
+                @if (canWrite && p.status === 'ISSUED') {
+                  <button type="button" (click)="cancel(p)" [disabled]="busy()">Cancel</button>
+                }
+              </div>
+            </td>
+          </tr>
+        } @empty {
+          <tr><td colspan="6">No prescriptions yet.</td></tr>
+        }
+      </tbody>
+    </table>
+  </div>
+}
